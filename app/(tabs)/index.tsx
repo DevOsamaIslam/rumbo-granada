@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MapView } from '@/components/map';
 import { StopCard } from '@/components/map/StopCard.native';
+import { LineCard } from '@/components/map/LineCard.native';
 import { useLines } from '@/hooks/useLines';
 import { Stop } from '@/types/gtfs';
 import { gtfsService } from '@/services/gtfs';
@@ -11,7 +12,7 @@ import type { AppColors } from '@/constants/colors';
 
 export default function MapScreen() {
   const router = useRouter();
-  const { loadLines } = useLines();
+  const { loadLines, routes } = useLines();
   const styles = useThemedStyles(createStyles);
   const params = useLocalSearchParams<{
     lineId?: string;
@@ -64,6 +65,18 @@ export default function MapScreen() {
     router.setParams({ stopId: undefined, lat: undefined, lon: undefined });
   };
 
+  // Resolve the selected line's display name for the LineCard overlay.
+  const selectedLine = useMemo(() => {
+    if (!lineId) return null;
+    return routes.find((r) => r.route_id === lineId) ?? null;
+  }, [lineId, routes]);
+
+  // Clearing the selected-line param resets the map filter, so every stop and
+  // line becomes visible again — mirrors the stop card's close action.
+  const handleCloseLineCard = () => {
+    router.setParams({ lineId: undefined });
+  };
+
   return (
     <View style={[styles.container]}>
       <MapView
@@ -77,6 +90,14 @@ export default function MapScreen() {
       {focusedStop && (
         <View style={styles.cardContainer}>
           <StopCard stop={focusedStop} onClose={handleCloseStopCard} />
+        </View>
+      )}
+      {!focusedStop && selectedLine && (
+        <View style={styles.cardContainer}>
+          <LineCard
+            lineName={selectedLine.route_short_name || selectedLine.route_long_name || ''}
+            onClose={handleCloseLineCard}
+          />
         </View>
       )}
     </View>

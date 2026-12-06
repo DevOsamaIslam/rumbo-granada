@@ -56,6 +56,8 @@
   "lineNotFound": "Line not found",
   "showOnMap": "Show on Map",
   "closeStopCard": "Close stop card",
+  "lineOnMap": "Line on map",
+  "closeLineCard": "Close line card",
   "locationRequiredTitle": "Location is off",
   "locationRequiredMessage": "Turn on location on your device so the map can show where you are.",
   "openSettings": "Open settings",

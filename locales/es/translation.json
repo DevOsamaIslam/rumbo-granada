@@ -56,6 +56,8 @@
   "lineNotFound": "L\u00ednea no encontrada",
   "showOnMap": "Mostrar en mapa",
   "closeStopCard": "Cerrar tarjeta de parada",
+  "lineOnMap": "Línea en el mapa",
+  "closeLineCard": "Cerrar tarjeta de línea",
   "locationRequiredTitle": "Ubicación desactivada",
   "locationRequiredMessage": "Activa la ubicación en tu dispositivo para que el mapa pueda mostrarte dónde estás.",
   "openSettings": "Abrir ajustes",
