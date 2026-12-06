@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 import { useAppColors, useThemedStyles } from '@/constants/themes';
 import type { AppColors } from '@/constants/colors';
 import { formatCountdown } from '@/utils/gtfs';
@@ -9,6 +10,9 @@ import { getBadgeBackgroundColor, getBadgeTextColor } from '@/utils/colors';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { Arrival } from '@/types/api';
+
+/** A bus at or under this many minutes is "imminent" and gets the flashy state. */
+export const IMMINENT_MINUTES = 1;
 
 export interface ArrivalRowProps {
   arrival: Arrival;
@@ -53,8 +57,37 @@ export function ArrivalRow({ arrival, lineColor, lineTextColor }: ArrivalRowProp
   // code stays readable on light backgrounds.
   const badgeTextColor = getBadgeTextColor(badgeColor, lineTextColor);
 
+  const imminent = arrival.minutes <= IMMINENT_MINUTES;
+
+  // Pulse the countdown pill while the bus is imminent (1 → 0.35 opacity, 700ms
+  // loop). The animation only runs for imminent rows, so idle lists stay still.
+  // A lazy useState keeps the Animated.Value stable without a ref read in render.
+  const [pulse] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    if (!imminent) {
+      pulse.setValue(1);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 0.35,
+          duration: 700,
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 700,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [imminent, pulse]);
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, imminent && styles.containerImminent]}>
       <View style={[styles.badge, { backgroundColor: badgeColor }]}>
         <Text style={[styles.badgeText, { color: badgeTextColor }]}>
           {arrival.lineCode}
@@ -65,9 +98,11 @@ export function ArrivalRow({ arrival, lineColor, lineTextColor }: ArrivalRowProp
           {arrival.destination}
         </Text>
       </View>
-      <Text style={styles.minutes}>
-        {formatArrivalMinutes(arrival.minutes, t, i18n.language)}
-      </Text>
+      <Animated.View style={[styles.minutesPill, imminent && styles.minutesPillImminent, imminent && { opacity: pulse }]}>
+        <Text style={[styles.minutes, imminent && styles.minutesImminent]}>
+          {formatArrivalMinutes(arrival.minutes, t, i18n.language)}
+        </Text>
+      </Animated.View>
     </View>
   );
 }
@@ -82,6 +117,9 @@ const createStyles = (colors: AppColors) =>
     paddingHorizontal: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.outlineVariant,
+  },
+  containerImminent: {
+    backgroundColor: colors.errorContainer,
   },
   badge: {
     minWidth: 44,
@@ -103,9 +141,21 @@ const createStyles = (colors: AppColors) =>
     fontSize: 15,
     color: colors.onSurface,
   },
+  minutesPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
+  minutesPillImminent: {
+    backgroundColor: colors.error,
+  },
   minutes: {
     fontSize: 16,
     fontWeight: '700',
     color: colors.primary,
+  },
+  minutesImminent: {
+    color: colors.onError,
+    letterSpacing: 0.5,
   },
 });

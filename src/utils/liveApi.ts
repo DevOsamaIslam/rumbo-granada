@@ -99,14 +99,23 @@ export function parseStopArrivalsHtml(html: string): Arrival[] {
     if (!destination) continue;
 
     // The site is unreliable: Mins is the live countdown, while Llega is a
-    // wall-clock time that can refer to tomorrow (a stale row read just after
-    // midnight shows ~23h). When the Llega-derived countdown is longer than the
-    // Mins column, trust the Mins column.
+    // wall-clock time that can refer to tomorrow (a stale/imminent row read near
+    // its scheduled minute wraps to ~24h). When the Llega-derived countdown is
+    // longer than the Mins column, trust the Mins column. If Mins is empty or 0
+    // (the bus is imminent and the server shows no countdown), a wrapped Llega
+    // means "arriving now", not "~23h away".
     const fromLlega = calcMinutesFromScheduledTime(scheduledTime);
-    const minutes =
-      fromLlega !== null && rawMinutes !== null && fromLlega > rawMinutes
-        ? rawMinutes
-        : (fromLlega ?? rawMinutes ?? 0);
+    const LLEGA_WRAPPED_THRESHOLD = 12 * 60; // > 12h ⇒ wrapped to the next day
+    const llegaWrapped =
+      fromLlega !== null && fromLlega >= LLEGA_WRAPPED_THRESHOLD;
+
+    let minutes: number;
+    if (llegaWrapped) {
+      // Trust a concrete, smaller Mins countdown; otherwise it's arriving now.
+      minutes = rawMinutes !== null && rawMinutes > 0 ? rawMinutes : 0;
+    } else {
+      minutes = fromLlega ?? rawMinutes ?? 0;
+    }
 
     arrivals.push({
       lineCode,

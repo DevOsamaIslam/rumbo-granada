@@ -125,6 +125,28 @@ describe('parseStopArrivalsHtml', () => {
     const arrivals = parseStopArrivalsHtml(html);
     expect(arrivals[0].minutes).toBe(20);
   });
+
+  it('treats an imminent arrival (empty Mins, Llega = now) as arriving now, not ~23h', () => {
+    // Near the scheduled minute the Llega column equals the current time, which
+    // wraps to tomorrow (~24h). With no Mins countdown the row must read 0
+    // ("Ahora"), never the wrapped ~23h value.
+    const now = new Date();
+    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const html = ARRIVALS_HTML.replace('>15:15<', `>${timeStr}<`).replace(
+      '<div class="tfcc" >1</div>',
+      '<div class="tfcc" ></div>',
+    );
+    const arrivals = parseStopArrivalsHtml(html);
+    expect(arrivals[0].minutes).toBe(0);
+  });
+
+  it('treats an imminent arrival (Mins 0, Llega = now) as arriving now', () => {
+    const now = new Date();
+    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const html = ARRIVALS_HTML.replace('>15:15<', `>${timeStr}<`).replace('>1<', '>0<');
+    const arrivals = parseStopArrivalsHtml(html);
+    expect(arrivals[0].minutes).toBe(0);
+  });
 });
 
 describe('parseStopSearchHtml', () => {

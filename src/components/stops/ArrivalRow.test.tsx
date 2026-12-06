@@ -83,6 +83,17 @@ describe('ArrivalRow', () => {
     const badgeText = screen.getByText('11');
     expect(flattenStyle(badgeText.props.style)).toMatchObject({ color: '#FFFFFF' });
   });
+
+  it('marks an imminent arrival (<= 1 min) with the flashy pill', async () => {
+    await render(<ArrivalRow arrival={makeArrival({ minutes: 1 })} />);
+
+    // 1 min is imminent: the countdown renders inside the highlighted pill.
+    expect(screen.getByText('1 min')).toBeOnTheScreen();
+    const pill = screen.getByText('1 min').parent;
+    const style = flattenStyle(pill?.props?.style);
+    // The imminent pill is filled with the error colour (flashy state).
+    expect(style.backgroundColor).toBeTruthy();
+  });
 });
 
 function flattenStyle(style: unknown): Record<string, unknown> {
