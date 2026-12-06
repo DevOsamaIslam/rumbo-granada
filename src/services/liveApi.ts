@@ -13,6 +13,7 @@ import {
 } from '@/utils/liveApi';
 
 import { getSafeMMKV, type KeyValueStorage } from './mmkv';
+import { getWebViewFetcher } from './webviewBridge';
 
 const CACHE_ID = 'api-cache';
 
@@ -27,6 +28,24 @@ const ARRIVALS_CACHE_PREFIX = 'rober-arrivals:';
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_RETRIES = 2;
+
+/**
+ * After a native `fetch` is blocked by the WAF, how long to keep using the
+ * WebView before re-probing native fetch. Lets the client self-heal if a plain
+ * fetch starts working again (e.g. a valid session cookie is present).
+ */
+const NATIVE_RETRY_INTERVAL_MS = 60_000;
+
+/**
+ * True when the response is the Imperva/Incapsula challenge stub rather than a
+ * real `paradas.htm` page. A plain `fetch` that hits the WAF gets this ~200-byte
+ * page (it references `_Incapsula_Resource`), which the arrivals parser would
+ * read as "zero rows" — so we must detect it and fall back to the WebView.
+ */
+function looksBlocked(html: string): boolean {
+  if (!html) return true;
+  return /_Incapsula_Resource|Incapsula incident|SWJIYLWA/i.test(html);
+}
 
 /**
  * Normalises a stop code to the string the live API expects.
@@ -58,6 +77,11 @@ export interface LiveApiClientOptions {
   maxRetries?: number;
   /** Request timeout in ms. Default 15000. */
   timeoutMs?: number;
+  /**
+   * After a native fetch is WAF-blocked, how long to prefer the WebView before
+   * re-probing native fetch. Default 60000.
+   */
+  nativeRetryIntervalMs?: number;
 }
 
 export class LiveApiClient {
@@ -66,12 +90,19 @@ export class LiveApiClient {
   private readonly retryDelayMs: number;
   private readonly maxRetries: number;
   private readonly timeoutMs: number;
+  private readonly nativeRetryIntervalMs: number;
+  /** Optimistic on launch: try a plain fetch first, fall back only on failure. */
+  private nativeFetchHealthy = true;
+  /** Timestamp before which native fetch is skipped (after a WAF block). */
+  private nativeRetryAt = 0;
 
   constructor(options: LiveApiClientOptions = {}) {
     this.sessionCookie = getCache().getString(SESSION_COOKIE_KEY) ?? null;
     this.retryDelayMs = options.retryDelayMs ?? 500;
     this.maxRetries = options.maxRetries ?? MAX_RETRIES;
     this.timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
+    this.nativeRetryIntervalMs =
+      options.nativeRetryIntervalMs ?? NATIVE_RETRY_INTERVAL_MS;
   }
 
   /**
@@ -183,6 +214,63 @@ export class LiveApiClient {
   }
 
   private async postForm(
+    url: string,
+    fields: Record<string, string>,
+  ): Promise<string> {
+    // Strategy: a plain `fetch` is cheapest, so try it first (optimistic on
+    // launch). If it returns a real page, keep using fetch. Only when it is
+    // blocked by the Imperva/Incapsula JS challenge (or throws) do we fall back
+    // to the hidden WebView, which can execute the challenge. After a block we
+    // re-probe native fetch every `nativeRetryIntervalMs` so it self-heals.
+    const webviewPostForm = getWebViewFetcher();
+    const now = Date.now();
+    const nativeDue = this.nativeFetchHealthy || now >= this.nativeRetryAt;
+
+    if (nativeDue) {
+      try {
+        const html = await this.nativePostForm(url, fields);
+        if (!looksBlocked(html)) {
+          this.nativeFetchHealthy = true;
+          return html;
+        }
+        // Blocked by the WAF → fall back for now, retry native later.
+        this.markNativeUnhealthy(now);
+      } catch (error) {
+        this.markNativeUnhealthy(now);
+        if (!webviewPostForm) {
+          // No fallback available: surface the native failure.
+          if (error instanceof LiveApiError) throw error;
+          throw new LiveApiError(
+            `Live API request failed: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      }
+    }
+
+    if (webviewPostForm) {
+      const html = await webviewPostForm(url, fields);
+      if (html && !looksBlocked(html)) {
+        return html;
+      }
+    }
+
+    // Last resort: a final native attempt (covers WebView-empty and the moment
+    // the retry interval elapses). Throws a meaningful error if still blocked.
+    const html = await this.nativePostForm(url, fields);
+    if (looksBlocked(html)) {
+      throw new LiveApiError('Live API blocked by WAF challenge');
+    }
+    this.nativeFetchHealthy = true;
+    return html;
+  }
+
+  private markNativeUnhealthy(now: number): void {
+    this.nativeFetchHealthy = false;
+    this.nativeRetryAt = now + this.nativeRetryIntervalMs;
+  }
+
+  /** The plain-`fetch` request path with session cookie, retry and backoff. */
+  private async nativePostForm(
     url: string,
     fields: Record<string, string>,
   ): Promise<string> {

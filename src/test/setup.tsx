@@ -98,6 +98,30 @@ vi.mock("react-native-paper", () => {
   };
 });
 
+// Mock react-native-webview (native module, not available in the Node test
+// env). The hidden WebViewFetcher mounts inside Providers, so any test that
+// renders Providers needs this stub. It records the latest WebView props and a
+// shared `injectJavaScript` spy on `globalThis.__WV_WEBVIEW__` so the
+// WebViewFetcher test can drive the challenge/fetch lifecycle.
+vi.mock("react-native-webview", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  const WebView = React.forwardRef((props: any, ref: any) => {
+    const g = (globalThis.__WV_WEBVIEW__ ??= {
+      props: null as any,
+      inject: vi.fn(),
+    });
+    g.props = props;
+    React.useImperativeHandle(ref, () => ({
+      injectJavaScript: g.inject,
+      reload: vi.fn(),
+    }));
+    return React.createElement(View, props, props.children);
+  });
+  WebView.displayName = "WebView";
+  return { __esModule: true, WebView, default: WebView };
+});
+
 // Mock MMKV
 vi.mock("react-native-mmkv", () => {
   const storage = new Map();

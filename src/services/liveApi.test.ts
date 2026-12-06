@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { LiveApiClient, LiveApiError } from './liveApi';
 import { __resetSafeMMKVForTests } from './mmkv';
+import { registerWebViewFetcher } from './webviewBridge';
 
 const ARRIVALS_HTML = `
 <div class="tfr">
@@ -357,5 +358,97 @@ describe('LiveApiClient.getLineStops (linea_paradas.php)', () => {
 
     const stops = await lineClient.getLineStops('33');
     expect(stops).toEqual([]);
+  });
+});
+describe('LiveApiClient native-first with WebView fallback (Imperva/Incapsula)', () => {
+  const CHALLENGE_HTML =
+    '<html><head><META NAME="robots" CONTENT="noindex,nofollow">' +
+    '<script src="/_Incapsula_Resource?SWJIYLWA=5074a744"></script></head>' +
+    '<body></body></html>';
+
+  afterEach(() => {
+    registerWebViewFetcher(null);
+    vi.unstubAllGlobals();
+  });
+
+  it('uses native fetch and never the WebView while fetch returns real HTML', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response(ARRIVALS_HTML));
+    vi.stubGlobal('fetch', fetchMock);
+    const webviewPostForm = vi.fn().mockResolvedValue(ARRIVALS_HTML);
+    registerWebViewFetcher(webviewPostForm);
+
+    const client = new LiveApiClient({ retryDelayMs: 1 });
+    const arrivals = await client.getStopArrivals('9');
+
+    // Native fetch handled it; the WebView is untouched.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(webviewPostForm).not.toHaveBeenCalled();
+    expect(arrivals).toHaveLength(1);
+  });
+
+  it('falls back to the WebView when native fetch gets the WAF challenge', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response(CHALLENGE_HTML));
+    vi.stubGlobal('fetch', fetchMock);
+    const webviewPostForm = vi.fn().mockResolvedValue(ARRIVALS_HTML);
+    registerWebViewFetcher(webviewPostForm);
+
+    const client = new LiveApiClient({ retryDelayMs: 1 });
+    const arrivals = await client.getStopArrivals('9');
+
+    expect(webviewPostForm).toHaveBeenCalledTimes(1);
+    const [url, fields] = webviewPostForm.mock.calls[0];
+    expect(url).toContain('paradas.htm');
+    expect(fields).toMatchObject({ parada: '9' });
+    expect(arrivals).toHaveLength(1);
+    expect(client.getCachedArrivals('9')).toHaveLength(1);
+  });
+
+  it('falls back to the WebView when native fetch throws', async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new Error('network down'));
+    vi.stubGlobal('fetch', fetchMock);
+    const webviewPostForm = vi.fn().mockResolvedValue(ARRIVALS_HTML);
+    registerWebViewFetcher(webviewPostForm);
+
+    const client = new LiveApiClient({ retryDelayMs: 1 });
+    const arrivals = await client.getStopArrivals('9');
+
+    expect(webviewPostForm).toHaveBeenCalledTimes(1);
+    expect(arrivals).toHaveLength(1);
+  });
+
+  it('throws a WAF error when blocked and no WebView is available', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response(CHALLENGE_HTML));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new LiveApiClient({ retryDelayMs: 1 });
+    await expect(client.getStopArrivals('9')).rejects.toMatchObject({
+      kind: 'network',
+    });
+  });
+
+  it('re-probes native fetch after the retry interval and self-heals', async () => {
+    // First native call is blocked, then native starts returning real HTML.
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(response(CHALLENGE_HTML))
+      .mockResolvedValue(response(ARRIVALS_HTML));
+    vi.stubGlobal('fetch', fetchMock);
+    const webviewPostForm = vi.fn().mockResolvedValue(ARRIVALS_HTML);
+    registerWebViewFetcher(webviewPostForm);
+
+    const client = new LiveApiClient({
+      retryDelayMs: 1,
+      nativeRetryIntervalMs: 10,
+    });
+
+    // First request: native blocked → WebView used.
+    await client.getStopArrivals('9');
+    expect(webviewPostForm).toHaveBeenCalledTimes(1);
+
+    // After the retry interval, native is re-probed and now succeeds.
+    await new Promise((r) => setTimeout(r, 20));
+    await client.getStopArrivals('9');
+    expect(webviewPostForm).toHaveBeenCalledTimes(1); // not used again
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

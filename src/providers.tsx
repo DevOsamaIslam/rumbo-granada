@@ -8,6 +8,7 @@ import { createSafeMMKV } from '@/services/mmkv';
 import { Storage } from '@/services/storage';
 import { getAppTheme, resolveThemeScheme } from '@/constants/themes';
 import { useSettingsStore } from '@/store/settings';
+import { WebViewFetcher } from '@/components/common';
 
 // Create MMKV instance for general storage
 const storage = createSafeMMKV({ id: 'rumbo-granada-general' });
@@ -39,6 +40,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <QueryClientProvider client={queryClient}>
         <PaperProvider theme={theme}>
           <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+          {/* Invisible WebView that solves the live site's JS challenge so
+              arrivals keep loading (see components/common/WebViewFetcher). */}
+          <WebViewFetcher />
           {children}
         </PaperProvider>
       </QueryClientProvider>

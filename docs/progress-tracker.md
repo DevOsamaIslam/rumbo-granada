@@ -324,6 +324,19 @@
 
 ---
 
+### Phase 22: Live arrivals behind Imperva/Incapsula WAF
+| # | Task | Status | Notes |
+|---|------|--------|-------|
+| 22.1 | Diagnose "no arrivals in app while website works" | ✅ | `transportesrober.com` now serves an Imperva/Incapsula JS challenge (`/_Incapsula_Resource?SWJIYLWA=...`, obfuscated `_0x6a31`) to any plain `fetch`; RN `fetch` only ever gets the ~200-byte challenge page, so `parseStopArrivalsHtml` finds 0 rows. A real browser executes the challenge, so the site works. Replaying `visid_incap`/`incap_ses` cookies still returns the challenge — the JS must run. |
+| 22.2 | Add hidden WebView that solves the challenge | ✅ | `react-native-webview@14.0.1` (SDK-58 recommended, in Expo Go). `components/common/WebViewFetcher` mounts once in `Providers`, loads `paradas.htm`, and on load-end probes for the real form (`input[name="parada"]`). |
+| 22.3 | Run the POST from the page context | ✅ | `services/webviewQueue` injects a same-origin `fetch(...,{credentials:'include'})` (cookies attached) and reads HTML back via `postMessage`. Requests are serialised through one WebView with a per-request 20s timeout. Framework-agnostic + unit-tested. |
+| 22.4 | Prefer WebView in the live client | ✅ | `services/webviewBridge` holds the active `postForm` singleton; `LiveApiClient.postForm` uses it first and falls back to native `fetch` (web/tests) on error/empty. `WebViewFetcher` renders nothing on web. |
+| 22.5 | Tests, typecheck, lint | ✅ | New: `webviewBridge.test.ts` (3), `webviewQueue.test.ts` (9), `WebViewFetcher.test.tsx` (1), `liveApi.test.ts` WebView-path (3). Global `react-native-webview` mock in `src/test/setup.tsx` (records props/inject on `globalThis.__WV_WEBVIEW__`). Full suite 356 passed; the only failure is the pre-existing uncommitted `eas.json` `buildType: apk` assertion in `storeAssets.test.ts`. `tsc --noEmit` + ESLint clean. Needs a native build / Expo Go to verify on device. |
+
+**Depends on:** 9
+
+---
+
 ## Dependency Graph
 
 ```mermaid
@@ -373,6 +386,6 @@ graph TD
 
 ---
 
-*Last updated: 2026-11-19*
-*Next task: Phase 18.3 iOS screenshots (needs macOS) → 18.5 store submissions (needs store credentials)*
+*Last updated: 2026-12-06*
+*Next task: Phase 22 on-device verification (Expo Go / native build) → 18.3 iOS screenshots (needs macOS) → 18.5 store submissions (needs store credentials)*
 **Blocks:** Milestone 2
