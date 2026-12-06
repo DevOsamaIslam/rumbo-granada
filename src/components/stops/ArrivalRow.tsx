@@ -11,8 +11,8 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { Arrival } from '@/types/api';
 
-/** A bus at or under this many minutes is "imminent" and gets the flashy state. */
-export const IMMINENT_MINUTES = 1;
+/** A bus arriving now (0 min) is "imminent" and gets the flashy, animated state. */
+export const IMMINENT_MINUTES = 0;
 
 export interface ArrivalRowProps {
   arrival: Arrival;
@@ -59,10 +59,22 @@ export function ArrivalRow({ arrival, lineColor, lineTextColor }: ArrivalRowProp
 
   const imminent = arrival.minutes <= IMMINENT_MINUTES;
 
-  // Pulse the countdown pill while the bus is imminent (1 → 0.35 opacity, 700ms
-  // loop). The animation only runs for imminent rows, so idle lists stay still.
-  // A lazy useState keeps the Animated.Value stable without a ref read in render.
+  // A single Animated.Value drives the row highlight: it animates 0 → 1 once
+  // when the bus becomes "arriving now" (row grows to double height + tint fades
+  // in) and 1 → 0 once when it stops being imminent. No looping.
+  const [highlight] = useState(() => new Animated.Value(0));
+  // A second value makes the "Ahora" capsule pulsate (scale + opacity) while the
+  // bus is arriving now.
   const [pulse] = useState(() => new Animated.Value(1));
+
+  useEffect(() => {
+    Animated.timing(highlight, {
+      toValue: imminent ? 1 : 0,
+      duration: 300,
+      useNativeDriver: false, // height/padding are layout props
+    }).start();
+  }, [imminent, highlight]);
+
   useEffect(() => {
     if (!imminent) {
       pulse.setValue(1);
@@ -71,13 +83,13 @@ export function ArrivalRow({ arrival, lineColor, lineTextColor }: ArrivalRowProp
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, {
-          toValue: 0.35,
-          duration: 700,
+          toValue: 0.55,
+          duration: 550,
           useNativeDriver: true,
         }),
         Animated.timing(pulse, {
           toValue: 1,
-          duration: 700,
+          duration: 550,
           useNativeDriver: true,
         }),
       ]),
@@ -86,8 +98,26 @@ export function ArrivalRow({ arrival, lineColor, lineTextColor }: ArrivalRowProp
     return () => loop.stop();
   }, [imminent, pulse]);
 
+  const rowPadding = highlight.interpolate({
+    inputRange: [0, 1],
+    outputRange: [12, 40], // ~double the normal row height
+  });
+  const rowBackground = highlight.interpolate({
+    inputRange: [0, 1],
+    outputRange: [colors.surface, colors.errorContainer],
+  });
+  const pillScale = pulse.interpolate({
+    inputRange: [0.55, 1],
+    outputRange: [1.18, 1],
+  });
+
   return (
-    <View style={[styles.container, imminent && styles.containerImminent]}>
+    <Animated.View
+      style={[
+        styles.container,
+        { paddingVertical: rowPadding, backgroundColor: rowBackground },
+      ]}
+    >
       <View style={[styles.badge, { backgroundColor: badgeColor }]}>
         <Text style={[styles.badgeText, { color: badgeTextColor }]}>
           {arrival.lineCode}
@@ -98,12 +128,18 @@ export function ArrivalRow({ arrival, lineColor, lineTextColor }: ArrivalRowProp
           {arrival.destination}
         </Text>
       </View>
-      <Animated.View style={[styles.minutesPill, imminent && styles.minutesPillImminent, imminent && { opacity: pulse }]}>
+      <Animated.View
+        style={[
+          styles.minutesPill,
+          imminent && styles.minutesPillImminent,
+          imminent && { opacity: pulse, transform: [{ scale: pillScale }] },
+        ]}
+      >
         <Text style={[styles.minutes, imminent && styles.minutesImminent]}>
           {formatArrivalMinutes(arrival.minutes, t, i18n.language)}
         </Text>
       </Animated.View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -117,9 +153,6 @@ const createStyles = (colors: AppColors) =>
     paddingHorizontal: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.outlineVariant,
-  },
-  containerImminent: {
-    backgroundColor: colors.errorContainer,
   },
   badge: {
     minWidth: 44,
@@ -142,9 +175,11 @@ const createStyles = (colors: AppColors) =>
     color: colors.onSurface,
   },
   minutesPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 999, // capsule
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   minutesPillImminent: {
     backgroundColor: colors.error,

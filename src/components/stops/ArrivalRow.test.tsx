@@ -84,15 +84,21 @@ describe('ArrivalRow', () => {
     expect(flattenStyle(badgeText.props.style)).toMatchObject({ color: '#FFFFFF' });
   });
 
-  it('marks an imminent arrival (<= 1 min) with the flashy pill', async () => {
+  it('highlights the "arriving now" row (0 min) with the flashy pill', async () => {
+    await render(<ArrivalRow arrival={makeArrival({ minutes: 0 })} />);
+
+    expect(screen.getByText('Ahora')).toBeOnTheScreen();
+    const nowPill = flattenStyle(screen.getByText('Ahora').parent?.props?.style);
+    expect(nowPill.backgroundColor).toBeTruthy(); // flashy error fill
+  });
+
+  it('does not highlight a bus that is 1 min away', async () => {
     await render(<ArrivalRow arrival={makeArrival({ minutes: 1 })} />);
 
-    // 1 min is imminent: the countdown renders inside the highlighted pill.
-    expect(screen.getByText('1 min')).toBeOnTheScreen();
-    const pill = screen.getByText('1 min').parent;
-    const style = flattenStyle(pill?.props?.style);
-    // The imminent pill is filled with the error colour (flashy state).
-    expect(style.backgroundColor).toBeTruthy();
+    const laterPill = flattenStyle(
+      screen.getByText('1 min').parent?.props?.style,
+    );
+    expect(laterPill.backgroundColor).toBeUndefined();
   });
 });
 

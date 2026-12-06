@@ -3,12 +3,9 @@ import { FlatList, StyleSheet, View } from 'react-native';
 import { ArrivalRow } from './ArrivalRow';
 import { useThemedStyles } from '@/constants/themes';
 import type { AppColors } from '@/constants/colors';
-import { formatNumber } from '@/utils/format';
-import i18n from '@/i18n';
 import { useTranslation } from 'react-i18next';
 import { SkeletonListItem } from '@/components/common/Skeleton';
 import type { Arrival } from '@/types/api';
-import type { TFunction } from 'i18next';
 
 export interface ArrivalsListProps {
   arrivals: Arrival[];
@@ -20,22 +17,6 @@ export interface ArrivalsListProps {
   lineTextColorFor?: (lineCode: string) => string | undefined;
   onRefresh: () => void;
   refreshing?: boolean;
-  lastUpdated?: number | null;
-}
-
-function formatLastUpdated(
-  timestamp: number | null | undefined,
-  t: TFunction,
-  language: string = 'es',
-): string | null {
-  if (!timestamp) return null;
-  const seconds = Math.max(0, Math.round((Date.now() - timestamp) / 1000));
-  if (seconds < 10) return t('updatedNow');
-  if (seconds < 60) {
-    return t('updatedSecondsAgo', { seconds: formatNumber(seconds, language) });
-  }
-  const minutes = Math.round(seconds / 60);
-  return t('updatedMinutesAgo', { minutes: formatNumber(minutes, language) });
 }
 
 export function ArrivalsList({
@@ -46,14 +27,9 @@ export function ArrivalsList({
   lineTextColorFor,
   onRefresh,
   refreshing = false,
-  lastUpdated = null,
 }: ArrivalsListProps) {
   const { t } = useTranslation();
   const styles = useThemedStyles(createStyles);
-  const updatedAt = formatLastUpdated(lastUpdated, t, i18n.language);
-  const header = updatedAt ? (
-    <Text style={styles.updatedAt}>{updatedAt}</Text>
-  ) : null;
 
   if (isLoading && arrivals.length === 0) {
     return (
@@ -94,7 +70,6 @@ export function ArrivalsList({
       )}
       refreshing={refreshing}
       onRefresh={onRefresh}
-      ListHeaderComponent={header ?? undefined}
       ListEmptyComponent={
         <View style={styles.centered}>
           <Text style={styles.emptyText}>{t('noScheduledBuses', { ns: 'translation' })}</Text>
@@ -119,12 +94,6 @@ const createStyles = (colors: AppColors) =>
   },
   content: {
     paddingBottom: 24,
-  },
-  updatedAt: {
-    fontSize: 12,
-    color: colors.outline,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
   },
   emptyText: {
     fontSize: 15,

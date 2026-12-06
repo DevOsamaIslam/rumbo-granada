@@ -24,7 +24,7 @@ const makeRoute = (overrides: Partial<Route> = {}): Route => ({
 });
 
 describe('StopInfoHeader', () => {
-  it('renders the stop name, code and coordinates', async () => {
+  it('renders the stop name and code (no coordinates)', async () => {
     await render(
       <StopInfoHeader
         stop={makeStop()}
@@ -37,7 +37,8 @@ describe('StopInfoHeader', () => {
 
     expect(screen.getByText('Avda. Sierra Nevada 97')).toBeOnTheScreen();
     expect(screen.getByText(/Código 9/)).toBeOnTheScreen();
-    expect(screen.getByText(/37\.1574, -3\.5298/)).toBeOnTheScreen();
+    // Coordinates are intentionally not shown on the stop page.
+    expect(screen.queryByText(/37\.1574, -3\.5298/)).toBeNull();
   });
 
   it('shows a placeholder when the stop has no code', async () => {

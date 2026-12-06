@@ -70,7 +70,6 @@ export default function StopDetailScreen() {
     arrivals,
     isLoading: isLoadingArrivals,
     error: arrivalsError,
-    lastUpdated,
     refresh,
   } = useStopArrivals(stopCode);
 
@@ -205,7 +204,6 @@ export default function StopDetailScreen() {
               isLoading={isLoadingArrivals}
               error={arrivalsError}
               onRefresh={refresh}
-              lastUpdated={lastUpdated}
               lineColorFor={(lineCode) => routeColors.get(lineCode)}
               lineTextColorFor={(lineCode) => routeTextColors.get(lineCode)}
             />

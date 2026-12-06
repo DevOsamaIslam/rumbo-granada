@@ -17,7 +17,7 @@ export interface StopInfoHeaderProps {
   onPressRoute: (route: Route) => void;
 }
 
-/** Stop name, code, coordinates and the lines that serve it. */
+/** Stop name, code and the lines that serve it. */
 export function StopInfoHeader({
   stop,
   routes,
@@ -39,7 +39,6 @@ export function StopInfoHeader({
             {stop.stop_code
               ? t('stopCode', { ns: 'translation', code: stop.stop_code })
               : t('noStopCode', { ns: 'translation' })}
-            {` · ${stop.stop_lat.toFixed(4)}, ${stop.stop_lon.toFixed(4)}`}
           </Text>
           {isFavorite && favoriteLabel ? (
             <Text style={styles.favoriteLabel}>★ {favoriteLabel}</Text>

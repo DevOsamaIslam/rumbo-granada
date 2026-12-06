@@ -152,6 +152,22 @@ module.exports = {
       setValue(value) {
         this._value = value;
       }
+      // Mirrors the Animated.Value interpolation surface used by components
+      // (e.g. animating a row's height/background). Tests read the config back.
+      interpolate({ inputRange, outputRange }) {
+        return {
+          __interpolate: { inputRange, outputRange },
+          __getValue: () => {
+            const { inputRange: inR, outputRange: outR } = this.__interpolate ?? {
+              inputRange: [0, 1],
+              outputRange: [0, 0],
+            };
+            void inR;
+            void outR;
+            return outputRange[0];
+          },
+        };
+      }
       // Mirrors React Native's internal accessor so tests can assert the
       // current animated value without running the animation loop.
       __getValue() {

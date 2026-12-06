@@ -75,10 +75,10 @@ describe('ArrivalsList', () => {
     expect(screen.getByText('No hay autobuses previstos')).toBeOnTheScreen();
   });
 
-  it('shows a relative "updated" timestamp when lastUpdated is set', async () => {
-    await render(<ArrivalsList {...baseProps} lastUpdated={Date.now()} />);
+  it('does not show an "updated" timestamp header', async () => {
+    await render(<ArrivalsList {...baseProps} />);
 
-    expect(screen.getByText('Actualizado ahora')).toBeOnTheScreen();
+    expect(screen.queryByText('Actualizado ahora')).toBeNull();
   });
 
   it('colours line badges from the lookup callback', async () => {
