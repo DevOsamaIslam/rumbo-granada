@@ -12,13 +12,23 @@
 // `postForm` into `services/webviewBridge`. It renders nothing (and registers
 // nothing) on web, where the native fetch path is used instead.
 import { useCallback, useEffect, useRef } from 'react';
-import { Platform, View } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
-import { registerWebViewFetcher } from '@/services/webviewBridge';
+import {
+  registerWebViewFetcher,
+  registerWebViewReloader,
+} from '@/services/webviewBridge';
 import { createWebViewQueue } from '@/services/webviewQueue';
 
 const BASE_URL = 'https://www.transportesrober.com/flotamovimiento/paradas.htm';
+
+/**
+ * Minimum gap between two WebView reloads. A reload is the recovery action for a
+ * re-issued WAF challenge or a dead renderer; this guard stops a persistently
+ * blocked site (or a burst of failures) from turning into a reload loop.
+ */
+const MIN_RELOAD_INTERVAL_MS = 15_000;
 
 /**
  * Renders an invisible WebView and exposes a WebView-backed `postForm` to the
@@ -29,6 +39,8 @@ export function WebViewFetcher() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const webviewRef = useRef<any>(null);
   const queueRef = useRef<ReturnType<typeof createWebViewQueue> | null>(null);
+  // Timestamp of the last reload, for throttling recovery reloads.
+  const lastReloadRef = useRef(0);
 
   const inject = useCallback((script: string) => {
     try {
@@ -38,17 +50,54 @@ export function WebViewFetcher() {
     }
   }, []);
 
+  // Raw page reload — passed to the queue so `queue.reload()` can re-load the
+  // top-level page after resetting its own state.
+  const rawReload = useCallback(() => {
+    try {
+      webviewRef.current?.reload();
+    } catch {
+      // The WebView may not be ready yet; the next trigger will retry.
+    }
+  }, []);
+
+  // Throttled recovery reload: resets the queue (rejecting in-flight requests
+  // and forcing a fresh challenge probe) and reloads the page. Safe to call from
+  // multiple triggers (app foreground, WebView error, blocked response).
+  const requestReload = useCallback(() => {
+    const now = Date.now();
+    if (now - lastReloadRef.current < MIN_RELOAD_INTERVAL_MS) return;
+    lastReloadRef.current = now;
+    queueRef.current?.reload();
+  }, []);
+
   useEffect(() => {
     if (Platform.OS === 'web') return;
-    const queue = createWebViewQueue(inject);
+    const queue = createWebViewQueue(inject, { reload: rawReload });
     queueRef.current = queue;
     registerWebViewFetcher(queue.postForm);
+    registerWebViewReloader(requestReload);
     return () => {
       registerWebViewFetcher(null);
+      registerWebViewReloader(null);
       queue.dispose();
       queueRef.current = null;
     };
-  }, [inject]);
+  }, [inject, rawReload, requestReload]);
+
+  // Recover the WebView when the app returns to the foreground: Android may
+  // evict the (0x0, hidden) WebView renderer while backgrounded, and the Incapsula
+  // session may have expired. Reloading re-solves the challenge so the next poll
+  // succeeds instead of the arrivals staying frozen until a force restart.
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    let wasActive = AppState.currentState === 'active';
+    const subscription = AppState.addEventListener('change', (next) => {
+      const isActive = next === 'active';
+      if (isActive && !wasActive) requestReload();
+      wasActive = isActive;
+    });
+    return () => subscription.remove();
+  }, [requestReload]);
 
   const onMessage = useCallback((event: { nativeEvent: { data: string } }) => {
     queueRef.current?.handleMessage(event.nativeEvent.data);
@@ -57,6 +106,12 @@ export function WebViewFetcher() {
   const onLoadEnd = useCallback(() => {
     queueRef.current?.handleLoadEnd();
   }, []);
+
+  // A renderer crash / load failure leaves the WebView dead with `ready` still
+  // true; reload to recover rather than waiting for a force restart.
+  const onError = useCallback(() => {
+    requestReload();
+  }, [requestReload]);
 
   if (Platform.OS === 'web') return null;
 
@@ -81,6 +136,7 @@ export function WebViewFetcher() {
         originWhitelist={['*']}
         onLoadEnd={onLoadEnd}
         onMessage={onMessage}
+        onError={onError}
         javaScriptEnabled
         domStorageEnabled
         // Keep the solved Incapsula cookie across loads/restarts on iOS.

@@ -13,7 +13,7 @@ import {
 } from '@/utils/liveApi';
 
 import { getSafeMMKV, type KeyValueStorage } from './mmkv';
-import { getWebViewFetcher } from './webviewBridge';
+import { getWebViewFetcher, reloadWebView } from './webviewBridge';
 
 const CACHE_ID = 'api-cache';
 
@@ -252,12 +252,18 @@ export class LiveApiClient {
       if (html && !looksBlocked(html)) {
         return html;
       }
+      // The WebView itself got the challenge/empty page: its Incapsula session
+      // has (re)expired or the renderer was reset. Reload it so the next poll
+      // re-solves the challenge, instead of staying frozen until a force restart.
+      reloadWebView();
     }
 
     // Last resort: a final native attempt (covers WebView-empty and the moment
     // the retry interval elapses). Throws a meaningful error if still blocked.
     const html = await this.nativePostForm(url, fields);
     if (looksBlocked(html)) {
+      // Nudge the WebView to recover for the next attempt before giving up.
+      reloadWebView();
       throw new LiveApiError('Live API blocked by WAF challenge');
     }
     this.nativeFetchHealthy = true;

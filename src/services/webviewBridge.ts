@@ -40,3 +40,23 @@ export function hasWebViewFetcher(): boolean {
 export function getWebViewFetcher(): WebViewPostForm | null {
   return fetcher;
 }
+
+/**
+ * Reloads the hidden WebView's top-level page. Used to recover when the WAF
+ * challenge is (re)issued or the WebView was evicted while backgrounded: a
+ * reload re-runs the Incapsula challenge and re-primes the request queue.
+ * No-op on web / before the WebViewFetcher mounts.
+ */
+export type WebViewReloader = () => void;
+
+let reloader: WebViewReloader | null = null;
+
+/** Registers (or clears, with `null`) the active WebView reload function. */
+export function registerWebViewReloader(fn: WebViewReloader | null): void {
+  reloader = fn;
+}
+
+/** Reloads the hidden WebView to re-solve the WAF challenge, if available. */
+export function reloadWebView(): void {
+  reloader?.();
+}

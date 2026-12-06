@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { LiveApiClient, LiveApiError } from './liveApi';
 import { __resetSafeMMKVForTests } from './mmkv';
-import { registerWebViewFetcher } from './webviewBridge';
+import {
+  registerWebViewFetcher,
+  registerWebViewReloader,
+} from './webviewBridge';
 
 const ARRIVALS_HTML = `
 <div class="tfr">
@@ -368,6 +371,7 @@ describe('LiveApiClient native-first with WebView fallback (Imperva/Incapsula)',
 
   afterEach(() => {
     registerWebViewFetcher(null);
+    registerWebViewReloader(null);
     vi.unstubAllGlobals();
   });
 
@@ -450,5 +454,24 @@ describe('LiveApiClient native-first with WebView fallback (Imperva/Incapsula)',
     await client.getStopArrivals('9');
     expect(webviewPostForm).toHaveBeenCalledTimes(1); // not used again
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('reloads the WebView when the WebView itself returns the challenge', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response(CHALLENGE_HTML));
+    vi.stubGlobal('fetch', fetchMock);
+    // The WebView is now the one being challenged (expired Incapsula session).
+    const webviewPostForm = vi.fn().mockResolvedValue(CHALLENGE_HTML);
+    registerWebViewFetcher(webviewPostForm);
+    const reloadSpy = vi.fn();
+    registerWebViewReloader(reloadSpy);
+
+    const client = new LiveApiClient({ retryDelayMs: 1 });
+    await expect(client.getStopArrivals('9')).rejects.toMatchObject({
+      kind: 'network',
+    });
+
+    // Recovery was requested so the next poll re-solves the challenge instead of
+    // the arrivals staying frozen until a force restart.
+    expect(reloadSpy).toHaveBeenCalled();
   });
 });

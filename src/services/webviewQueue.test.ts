@@ -118,4 +118,39 @@ describe('createWebViewQueue', () => {
     await expect(p1).rejects.toThrow('disposed');
     await expect(p2).rejects.toThrow('disposed');
   });
+
+  it('reload rejects the active and queued requests and reloads the page', async () => {
+    const inject = vi.fn();
+    const reloadPage = vi.fn();
+    const queue = createWebViewQueue(inject, { reload: reloadPage });
+    solve(queue);
+
+    const p1 = queue.postForm(ARRIVALS_URL, { parada: '9' });
+    const p2 = queue.postForm(ARRIVALS_URL, { parada: '10' });
+
+    queue.reload();
+
+    await expect(p1).rejects.toThrow('reloading');
+    await expect(p2).rejects.toThrow('reloading');
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for a fresh probe after reload before sending again', async () => {
+    const inject = vi.fn();
+    const queue = createWebViewQueue(inject, { reload: vi.fn() });
+    solve(queue);
+
+    queue.reload();
+
+    // `ready` was reset by reload: a new request must not inject until the
+    // reloaded page has re-solved the challenge (probe ready:true).
+    const promise = queue.postForm(ARRIVALS_URL, { parada: '9' });
+    expect(inject).not.toHaveBeenCalled();
+
+    solve(queue);
+    expect(inject).toHaveBeenCalledTimes(1);
+
+    queue.handleMessage(JSON.stringify({ id: 1, html: 'ok' }));
+    await expect(promise).resolves.toBe('ok');
+  });
 });

@@ -37,6 +37,13 @@ export interface WebViewQueue {
   handleMessage: (data: string) => void;
   /** Called on WebView load end: probes whether the challenge has cleared. */
   handleLoadEnd: () => void;
+  /**
+   * Aborts the current page state and reloads the WebView. Rejects the active
+   * and queued requests and clears `ready` so the queue waits for a fresh probe
+   * before sending again. Used to recover from a re-issued WAF challenge or an
+   * evicted/dead WebView renderer.
+   */
+  reload: () => void;
   /** Rejects all in-flight/queued requests (e.g. on unmount). */
   dispose: () => void;
 }
@@ -51,6 +58,8 @@ export interface WebViewQueueOptions {
   }) => string;
   /** The probe script injected on load end (overridable for tests). */
   probeScript?: string;
+  /** Reloads the WebView's top-level page (overridable for tests). */
+  reload?: () => void;
 }
 
 export function createWebViewQueue(
@@ -60,6 +69,7 @@ export function createWebViewQueue(
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const buildScript = options.buildFetchScript ?? buildFetchScript;
   const probeScript = options.probeScript ?? PROBE_SCRIPT;
+  const reloadPage = options.reload ?? (() => {});
 
   let ready = false;
   let lastId = 0;
@@ -127,6 +137,27 @@ export function createWebViewQueue(
     inject(probeScript);
   }
 
+  function reload(): void {
+    // Abort whatever is in flight: the page is about to be replaced, so any
+    // pending postMessage would be lost and time out. Rejecting now lets callers
+    // (e.g. the arrivals hook) surface the error and retry on the next poll,
+    // which will succeed once the reloaded page re-solves the challenge.
+    for (const request of pending) {
+      clearTimeout(request.timer);
+      request.reject(new Error('WebView reloading'));
+    }
+    pending = [];
+    if (active) {
+      clearTimeout(active.timer);
+      active.reject(new Error('WebView reloading'));
+      active = null;
+    }
+    // Force a fresh probe: `ready` must not stay true across a reload, or the
+    // queue would inject fetches into a page that has not solved the challenge.
+    ready = false;
+    reloadPage();
+  }
+
   function dispose(): void {
     for (const request of pending) {
       clearTimeout(request.timer);
@@ -140,7 +171,7 @@ export function createWebViewQueue(
     }
   }
 
-  return { postForm, handleMessage, handleLoadEnd, dispose };
+  return { postForm, handleMessage, handleLoadEnd, reload, dispose };
 }
 
 export { buildFetchScript, PROBE_SCRIPT };

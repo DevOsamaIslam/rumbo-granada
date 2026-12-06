@@ -337,6 +337,17 @@
 
 ---
 
+### Phase 23: Recover frozen live timetable (WebView WAF recovery)
+| # | Task | Status | Notes |
+|---|------|--------|-------|
+| 23.1 | Diagnose "timetable freezes, only a force restart fixes it" | ✅ | The hidden WebView (`WebViewFetcher`) had no recovery path. When the Incapsula session was re-issued (cookie expiry) or Android evicted the 0×0 renderer while backgrounded, `webviewQueue.ready` stayed `true`, so every injected `fetch` hit a dead/challenged page and the stop screen kept showing stale arrivals. Pull-to-refresh was a silent no-op. Only an app restart (which recreates the WebView) recovered. |
+| 23.2 | Add a queue `reload()` that resets state | ✅ | `createWebViewQueue.reload()` rejects the active + queued requests ("WebView reloading"), clears `ready`, and reloads the page so the queue waits for a fresh `probe ready:true` before sending again. `webviewBridge` gained `registerWebViewReloader`/`reloadWebView`. |
+| 23.3 | Trigger recovery automatically | ✅ | `WebViewFetcher` reloads on: app returning to foreground (AppState, covers renderer eviction), WebView `onError` (renderer crash), and a blocked/empty WebView response in `LiveApiClient.postForm` (re-issued challenge). A 15s throttle (`MIN_RELOAD_INTERVAL_MS`) prevents reload loops. Next 30s poll then succeeds — no force restart needed. |
+| 23.4 | Tests, typecheck, lint | ✅ | `webviewQueue.test.ts` (+2: reload rejects in-flight, waits for fresh probe), `webviewBridge.test.ts` (+3 reloader), `liveApi.test.ts` (+1 reload-on-blocked), `WebViewFetcher.test.tsx` (+2 bridge/onError reload); setup WebView mock exposes a stable `reload` spy. Full affected suite 46 passed; `tsc --noEmit` + ESLint clean. On-device verification pending (release APK reinstall). |
+
+**Depends on:** 22
+
+---
 ## Dependency Graph
 
 ```mermaid

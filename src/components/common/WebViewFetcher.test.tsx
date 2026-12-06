@@ -4,6 +4,7 @@ import { render, act, cleanup } from '@testing-library/react-native';
 import {
   getWebViewFetcher,
   registerWebViewFetcher,
+  reloadWebView,
 } from '@/services/webviewBridge';
 
 import { WebViewFetcher } from './WebViewFetcher';
@@ -23,6 +24,7 @@ describe('WebViewFetcher', () => {
     (globalThis as Record<string, unknown>).__WV_WEBVIEW__ = {
       props: null,
       inject: vi.fn(),
+      reload: vi.fn(),
     };
     registerWebViewFetcher(null);
   });
@@ -42,5 +44,31 @@ describe('WebViewFetcher', () => {
   it('registers a WebView-backed fetcher on mount', async () => {
     await mount();
     expect(getWebViewFetcher()).not.toBeNull();
+  });
+
+  it('reloads the WebView when recovery is requested through the bridge', async () => {
+    await mount();
+    const g = (globalThis as { __WV_WEBVIEW__: { reload: ReturnType<typeof vi.fn> } })
+      .__WV_WEBVIEW__;
+    g.reload.mockClear();
+
+    reloadWebView();
+
+    expect(g.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads the WebView when the WebView reports an error', async () => {
+    await mount();
+    const g = (globalThis as {
+      __WV_WEBVIEW__: { reload: ReturnType<typeof vi.fn>; props: { onError: () => void } };
+    }).__WV_WEBVIEW__;
+    g.reload.mockClear();
+
+    await act(async () => {
+      g.props.onError();
+      await Promise.resolve();
+    });
+
+    expect(g.reload).toHaveBeenCalledTimes(1);
   });
 });

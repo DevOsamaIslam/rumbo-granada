@@ -110,11 +110,12 @@ vi.mock("react-native-webview", () => {
     const g = (globalThis.__WV_WEBVIEW__ ??= {
       props: null as any,
       inject: vi.fn(),
+      reload: vi.fn(),
     });
     g.props = props;
     React.useImperativeHandle(ref, () => ({
       injectJavaScript: g.inject,
-      reload: vi.fn(),
+      reload: g.reload,
     }));
     return React.createElement(View, props, props.children);
   });
