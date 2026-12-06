@@ -1,5 +1,5 @@
 // Location Hook
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Linking, Platform } from 'react-native';
 import * as Location from 'expo-location';
 
@@ -150,22 +150,10 @@ export function useLocation() {
     [requestPermission]
   );
 
-  useEffect(() => {
-    const controller = new AbortController();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    requestPermission()
-      .then((granted) => {
-        if (!controller.signal.aborted) {
-          setPermission(granted ? 'granted' : 'denied');
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setPermission('denied');
-        }
-      });
-    return () => controller.abort();
-  }, [requestPermission]);
+  // Permission is NOT requested on mount — the app must not prompt for
+  // location until the user explicitly taps the map's locate button. The
+  // locate flow (ensureLocationReady / getCurrentLocation) requests it then.
+  // `permission` stays `null` until that happens.
 
   return {
     location,

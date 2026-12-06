@@ -44,7 +44,7 @@ export const useSettingsStore = create<SettingsState>()(
     (set) => ({
       notificationThresholdMinutes: 5,
       mapStyle: 'standard',
-      autoFollowUser: true,
+      autoFollowUser: false,
       showBusLabels: true,
       // Default comes from the device (Spanish device → Spanish UI, otherwise
       // English); zustand-persist overwrites it when a stored choice exists.

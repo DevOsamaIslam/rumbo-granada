@@ -16,7 +16,7 @@ const state: SettingsValues = {
   language: 'es',
   mapStyle: 'standard',
   notificationThresholdMinutes: 5,
-  autoFollowUser: true,
+  autoFollowUser: false,
   showBusLabels: true,
   theme: 'system',
 };
@@ -63,7 +63,7 @@ describe('SettingsScreen', () => {
       language: 'es',
       mapStyle: 'standard',
       notificationThresholdMinutes: 5,
-      autoFollowUser: true,
+      autoFollowUser: false,
       showBusLabels: true,
       theme: 'system',
     });
@@ -148,9 +148,10 @@ describe('SettingsScreen', () => {
 
   it('toggles auto-follow user position', async () => {
     const { getByLabelText } = await render(<SettingsScreen />);
+    // Default is off (location is opt-in via the map's locate button).
     fireEvent.press(getByLabelText('Seguir mi ubicación automáticamente'));
-    expect(setAutoFollowUserMock).toHaveBeenCalledWith(false);
-    expect(state.autoFollowUser).toBe(false);
+    expect(setAutoFollowUserMock).toHaveBeenCalledWith(true);
+    expect(state.autoFollowUser).toBe(true);
   });
 
   it('toggles bus labels', async () => {
