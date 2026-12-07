@@ -1,8 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/react-native';
 
+const settingsState = vi.hoisted(() => ({ notificationThresholdMinutes: 5 }));
+
 vi.mock('@/hooks/useBusTracking', () => ({
   useBusTracking: vi.fn(),
+}));
+
+vi.mock('@/store/settings', () => ({
+  // zustand's useStore(selector) applies the selector to the current state.
+  useSettingsStore: vi.fn((selector) => selector(settingsState)),
 }));
 
 // @expo/vector-icons is native-only; render icons as plain Text in tests.
@@ -27,6 +34,7 @@ const makeStore = (trackedPairs: any = []) =>
 describe('TrackStopButton', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    settingsState.notificationThresholdMinutes = 5;
   });
 
   it('calls addTrackedPair when the pair is not tracked yet', async () => {
@@ -56,6 +64,38 @@ describe('TrackStopButton', () => {
       stopName: 'Gran Vía',
       label: 'Gran Vía',
       thresholdMinutes: 5,
+      enabled: true,
+    });
+  });
+
+  it('uses the notification threshold from settings instead of a hardcoded value', async () => {
+    settingsState.notificationThresholdMinutes = 8;
+    const addTrackedPair = vi.fn();
+    mockedUseBusTracking.mockReturnValue({
+      addTrackedPair,
+      toggleTracking: vi.fn(),
+      trackedPairs: [],
+    });
+
+    const { getByLabelText } = await render(
+      <TrackStopButton
+        routeId="r1"
+        routeShortName="33"
+        stopId="s1"
+        stopName="Gran Vía"
+      />,
+    );
+
+    fireEvent.press(getByLabelText('Reanudar rastreo'));
+
+    expect(addTrackedPair).toHaveBeenCalledWith({
+      routeId: 'r1',
+      routeShortName: '33',
+      stopId: 's1',
+      stopCode: 's1',
+      stopName: 'Gran Vía',
+      label: 'Gran Vía',
+      thresholdMinutes: 8,
       enabled: true,
     });
   });

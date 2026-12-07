@@ -1,8 +1,15 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react-native';
 
+const settingsState = vi.hoisted(() => ({ notificationThresholdMinutes: 5 }));
+
 vi.mock('@/hooks/useBusTracking', () => ({
   useBusTracking: vi.fn(),
+}));
+
+vi.mock('@/store/settings', () => ({
+  // zustand's useStore(selector) applies the selector to the current state.
+  useSettingsStore: vi.fn((selector) => selector(settingsState)),
 }));
 
 // @expo/vector-icons is native-only; render icons as plain Text in tests.

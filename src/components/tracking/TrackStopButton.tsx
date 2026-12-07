@@ -1,6 +1,7 @@
 import { Alert, Pressable, StyleSheet } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useBusTracking } from '@/hooks/useBusTracking';
+import { useSettingsStore } from '@/store/settings';
 import { useTranslation } from 'react-i18next';
 import { useAppColors, useThemedStyles } from '@/constants/themes';
 import type { AppColors } from '@/constants/colors';
@@ -39,6 +40,9 @@ export function TrackStopButton({
     toggleTracking,
     trackedPairs,
   } = useBusTracking();
+  const notificationThresholdMinutes = useSettingsStore(
+    (state) => state.notificationThresholdMinutes,
+  );
   const { t } = useTranslation();
   const colors = useAppColors();
   const styles = useThemedStyles(createStyles);
@@ -56,7 +60,7 @@ export function TrackStopButton({
       stopCode: stopCode || stopId,
       stopName,
       label: label ?? stopName,
-      thresholdMinutes: 5,
+      thresholdMinutes: notificationThresholdMinutes,
       enabled: true,
     });
   };
