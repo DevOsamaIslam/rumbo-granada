@@ -99,78 +99,6 @@ export function computeTrackingMinutes(
 }
 
 /**
- * Converts a wall-clock `scheduledTime` like `"15:18"` to epoch ms for today
- * (or tomorrow if it has already passed). Used to match a live-API arrival row
- * to its `ArrivalPrediction` when computing background countdowns.
- */
-function scheduledTimeToMs(scheduledTime: string, now: number): number | null {
-  const match = scheduledTime.match(/^(\d{1,2}):(\d{2})$/);
-  if (!match) return null;
-  const [, h, m] = match;
-  const d = new Date(now);
-  d.setHours(parseInt(h, 10), parseInt(m, 10), 0, 0);
-  // If the time already passed today, assume it is for tomorrow.
-  if (d.getTime() < now - 15 * 60 * 1000) d.setDate(d.getDate() + 1);
-  return d.getTime();
-}
-
-/**
- * Returns the background-adjusted minutes for a single arrival row, or `null`
- * when the app is not backgrounded. Matches the arrival to its
- * `ArrivalPrediction` by line code and closest scheduled time, then computes
- * `Math.round((arrivalTime - now) / 60000)` so the countdown keeps ticking
- * while the app is in the background without new API calls.
- */
-export function getBackgroundAdjustedMinute(
-  snapshot: Map<string, ArrivalPrediction[]>,
-  backgroundedAt: number | null,
-  stopId: string,
-  lineCode: string,
-  scheduledTime: string,
-  now: number = Date.now(),
-): number | null {
-  if (backgroundedAt === null) return null;
-  const predictions = snapshot.get(stopId);
-  if (!predictions) return null;
-  const target = scheduledTimeToMs(scheduledTime, now);
-  let best: ArrivalPrediction | undefined;
-  let bestDiff = Infinity;
-  for (const p of predictions) {
-    if (p.tripId !== lineCode) continue;
-    const diff = target !== null ? Math.abs(p.arrivalTime - target) : Infinity;
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      best = p;
-    }
-  }
-  if (!best) return null;
-  return Math.round((best.arrivalTime - now) / 60000);
-}
-
-/**
- * Returns the background-adjusted minutes for every prediction of a line at a
- * stop, sorted ascending and de-duplicated, or `null` when not backgrounded.
- * Used by the persistent tracking notification. Empty array means every bus
- * of that line has already arrived while the app was backgrounded.
- */
-export function getBackgroundAdjustedMinutes(
-  snapshot: Map<string, ArrivalPrediction[]>,
-  backgroundedAt: number | null,
-  stopId: string,
-  lineCode: string,
-  now: number = Date.now(),
-): number[] | null {
-  if (backgroundedAt === null) return null;
-  const predictions = snapshot.get(stopId);
-  if (!predictions) return [];
-  const adjusted = predictions
-    .filter((p) => p.tripId === lineCode)
-    .map((p) => Math.round((p.arrivalTime - now) / 60000))
-    .filter((m) => m >= 0);
-  return [...new Set(adjusted)].sort((a, b) => a - b);
-}
-
-/**
  * Whether removing/disabling the pair with `changedId` should dismiss the
  * persistent tracking notification: true when no other enabled pair remains.
  * Pure so the decision logic is unit-testable without React.
@@ -270,12 +198,6 @@ export function useBusTracking() {
   const [arrivals, setArrivals] = useState<Map<string, ArrivalPrediction[]>>(
     new Map(),
   );
-  // Kept in sync so the AppState handler (which has empty deps) always reads
-  // the latest arrivals instead of a stale closure.
-  const arrivalsRef = useRef(arrivals);
-  useEffect(() => {
-    arrivalsRef.current = arrivals;
-  }, [arrivals]);
   const [isTracking, setIsTracking] = useState(false);
 
   const appStateRef = useRef(AppState.currentState);
@@ -283,11 +205,6 @@ export function useBusTracking() {
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // Timestamp of the last in-place refresh of the persistent notification.
   const lastTrackingUpdateRef = useRef(0);
-  // Wall-clock time when the app entered the background; `null` in foreground.
-  const backgroundedAtRef = useRef<number | null>(null);
-  // Snapshot of the last arrivals poll, used to keep countdowns ticking in
-  // the background without new API calls.
-  const backgroundSnapshotRef = useRef<Map<string, ArrivalPrediction[]>>(new Map());
 
   // Keep the ref in sync with state; polling checks the ref so stale closures
   // (interval callbacks, AppState handlers) always see the latest value.
@@ -350,8 +267,6 @@ export function useBusTracking() {
         next.set(pair.stopId, predictions);
         return next;
       });
-      // Keep the background snapshot in sync with the latest poll.
-      backgroundSnapshotRef.current.set(pair.stopId, predictions);
 
       // Refresh the persistent notification at most once per minute; the
       // same-id re-post updates it silently in the tray.
@@ -400,42 +315,17 @@ export function useBusTracking() {
       const wasForeground = appStateRef.current === 'active';
       appStateRef.current = nextState;
       if (wasForeground && nextState !== 'active') {
-        // App went to background: stop polling, snapshot arrivals so the
-        // countdown can keep ticking without new API calls.
+        // App went to background: stop polling, tracking intent is preserved.
         if (intervalRef.current !== null) {
           clearInterval(intervalRef.current);
           intervalRef.current = null;
-        }
-        backgroundedAtRef.current = Date.now();
-        backgroundSnapshotRef.current = new Map(arrivalsRef.current);
-        // Best-effort: update the persistent tracking notification with
-        // approximate countdowns while backgrounded.
-        for (const pair of useTrackingStore
-          .getState()
-          .trackedPairs.filter((p) => p.enabled)) {
-          const adjusted = getBackgroundAdjustedMinutes(
-            backgroundSnapshotRef.current,
-            backgroundedAtRef.current,
-            pair.stopId,
-            pair.routeShortName,
-          );
-          if (adjusted !== null) {
-            void updateTrackingNotification({
-              routeShortName: pair.routeShortName,
-              stopName: pair.stopName,
-              minutes: adjusted,
-              approximate: true,
-            });
-          }
         }
       } else if (
         !wasForeground &&
         nextState === 'active' &&
         isTrackingRef.current
       ) {
-        // App came back to foreground: resume polling and clear the snapshot.
-        backgroundedAtRef.current = null;
-        backgroundSnapshotRef.current = new Map();
+        // App came back to foreground: resume polling.
         ensureIntervalRef.current();
       }
     };
@@ -538,28 +428,6 @@ export function useBusTracking() {
     isTracking,
     arrivalThreshold,
     setArrivalThreshold,
-    // True when the app is in the background; countdowns use absolute
-    // `arrivalTime` timestamps so they keep ticking without new API calls.
-    isInBackground: backgroundedAtRef.current !== null,
-    getBackgroundAdjustedMinute: (
-      stopId: string,
-      lineCode: string,
-      scheduledTime: string,
-    ) =>
-      getBackgroundAdjustedMinute(
-        backgroundSnapshotRef.current,
-        backgroundedAtRef.current,
-        stopId,
-        lineCode,
-        scheduledTime,
-      ),
-    getBackgroundAdjustedMinutes: (stopId: string, lineCode: string) =>
-      getBackgroundAdjustedMinutes(
-        backgroundSnapshotRef.current,
-        backgroundedAtRef.current,
-        stopId,
-        lineCode,
-      ),
     startTracking,
     stopTracking,
     updateBusPosition,

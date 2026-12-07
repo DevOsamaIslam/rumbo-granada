@@ -1,6 +1,5 @@
 import { Text } from 'react-native-paper';
 import { FlatList, StyleSheet, View } from 'react-native';
-import { useMemo } from 'react';
 import { ArrivalRow } from './ArrivalRow';
 import { useThemedStyles } from '@/constants/themes';
 import type { AppColors } from '@/constants/colors';
@@ -18,13 +17,6 @@ export interface ArrivalsListProps {
   lineTextColorFor?: (lineCode: string) => string | undefined;
   onRefresh: () => void;
   refreshing?: boolean;
-  /** True when the app is backgrounded; countdowns use adjusted minutes. */
-  isInBackground?: boolean;
-  /** Computes background-adjusted minutes for a single arrival row. */
-  getBackgroundAdjustedMinute?: (
-    lineCode: string,
-    scheduledTime: string,
-  ) => number | null;
 }
 
 export function ArrivalsList({
@@ -35,31 +27,9 @@ export function ArrivalsList({
   lineTextColorFor,
   onRefresh,
   refreshing = false,
-  isInBackground = false,
-  getBackgroundAdjustedMinute,
 }: ArrivalsListProps) {
   const { t } = useTranslation();
   const styles = useThemedStyles(createStyles);
-
-  // When backgrounded, compute adjusted minutes per arrival and drop buses
-  // that have already arrived (adjusted <= 0) so the list stays accurate
-  // without new API calls.
-  const displayItems = useMemo(() => {
-    if (!isInBackground || !getBackgroundAdjustedMinute) return arrivals;
-    return arrivals.filter((item) => {
-      const adjusted = getBackgroundAdjustedMinute(
-        item.lineCode,
-        item.scheduledTime,
-      );
-      return adjusted !== null && adjusted > 0;
-    });
-  }, [arrivals, isInBackground, getBackgroundAdjustedMinute]);
-
-  // All buses have arrived while backgrounded: prompt the user to refresh.
-  const allGone =
-    isInBackground &&
-    arrivals.length > 0 &&
-    displayItems.length === 0;
 
   if (isLoading && arrivals.length === 0) {
     return (
@@ -85,34 +55,19 @@ export function ArrivalsList({
     );
   }
 
-  if (allGone) {
-    return (
-      <View style={styles.centered}>
-        <Text style={styles.emptyText}>{t('openAppToRefresh')}</Text>
-      </View>
-    );
-  }
-
   return (
     <FlatList
-      data={displayItems}
+      data={arrivals}
       keyExtractor={(item, index) =>
         `${item.lineCode}-${item.scheduledTime}-${index}`
       }
-      renderItem={({ item }) => {
-        const adjusted = getBackgroundAdjustedMinute
-          ? getBackgroundAdjustedMinute(item.lineCode, item.scheduledTime)
-          : null;
-        return (
-          <ArrivalRow
-            arrival={item}
-            lineColor={lineColorFor?.(item.lineCode)}
-            lineTextColor={lineTextColorFor?.(item.lineCode)}
-            adjustedMinutes={adjusted ?? null}
-            approximate={isInBackground}
-          />
-        );
-      }}
+      renderItem={({ item }) => (
+        <ArrivalRow
+          arrival={item}
+          lineColor={lineColorFor?.(item.lineCode)}
+          lineTextColor={lineTextColorFor?.(item.lineCode)}
+        />
+      )}
       refreshing={refreshing}
       onRefresh={onRefresh}
       ListEmptyComponent={

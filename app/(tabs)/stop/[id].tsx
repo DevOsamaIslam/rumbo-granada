@@ -4,7 +4,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator } from 'react-native-paper';
 import { ArrivalsList, StopInfoHeader } from '@/components/stops';
 import { AddStopLabelModal } from '@/components/favorites';
-import { useBusTracking } from '@/hooks/useBusTracking';
 import { useFavorites } from '@/hooks/useFavorites';
 import { useStopArrivals } from '@/hooks/useStopArrivals';
 import { gtfsService } from '@/services/gtfs';
@@ -73,11 +72,6 @@ export default function StopDetailScreen() {
     error: arrivalsError,
     refresh,
   } = useStopArrivals(stopCode);
-
-  const {
-    isInBackground,
-    getBackgroundAdjustedMinute: getBgAdjustedMinute,
-  } = useBusTracking();
 
   const favoriteStop = useMemo(
     () => favoriteStops.find((favorite) => favorite.stopId === stopId),
@@ -212,10 +206,6 @@ export default function StopDetailScreen() {
               onRefresh={refresh}
               lineColorFor={(lineCode) => routeColors.get(lineCode)}
               lineTextColorFor={(lineCode) => routeTextColors.get(lineCode)}
-              isInBackground={isInBackground}
-              getBackgroundAdjustedMinute={(lineCode, scheduledTime) =>
-                getBgAdjustedMinute(stopId, lineCode, scheduledTime)
-              }
             />
           ) : (
             <View style={styles.centered}>

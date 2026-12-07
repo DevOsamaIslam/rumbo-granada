@@ -106,20 +106,13 @@ async function ensureTrackingCategory(): Promise<void> {
  * Formats the notification body for the tracked line's upcoming arrivals.
  * `minutes` is the sorted list of minutes until each bus of the line (0 means
  * one is arriving right now); empty means no upcoming buses for that line.
- * When `approximate` is true and there are buses, the body is prefixed with
- * "approximately"; when empty and approximate, it prompts the user to refresh.
  *
  * Examples (Spanish): "Llega en 4 minutos." / "Llegan en 4, 12 y 25 minutos." /
- * "Llegando ahora." / "Llegando ahora y en 12 minutos." /
- * "Aproximadamente llega en 4, 12 y 25 minutos." /
- * "Abre la aplicación para actualizar la lista."
+ * "Llegando ahora." / "Llegando ahora y en 12 minutos."
  */
-export function formatTrackingBody(
-  minutes: number[],
-  approximate: boolean = false,
-): string {
+export function formatTrackingBody(minutes: number[]): string {
   if (minutes.length === 0) {
-    return approximate ? i18n.t('openAppToRefresh') : i18n.t('noUpcomingBuses');
+    return i18n.t('noUpcomingBuses');
   }
 
   const arriving = minutes[0] === 0;
@@ -133,15 +126,10 @@ export function formatTrackingBody(
       ? String(later[0])
       : `${later.slice(0, -1).join(', ')} ${i18n.t('and')} ${later[later.length - 1]}`;
 
-  let body: string;
-  if (arriving) {
-    body = i18n.t('arrivingNowAndIn', { list, count: unitCount });
-  } else if (later.length === 1) {
-    body = i18n.t('arrivesIn', { list, count: unitCount });
-  } else {
-    body = i18n.t('arrivalsIn', { list });
-  }
-  return approximate ? `${i18n.t('approximately')} ${body}` : body;
+  if (arriving) return i18n.t('arrivingNowAndIn', { list, count: unitCount });
+  return later.length === 1
+    ? i18n.t('arrivesIn', { list, count: unitCount })
+    : i18n.t('arrivalsIn', { list });
 }
 
 /**
@@ -159,8 +147,6 @@ export async function updateTrackingNotification(params: {
   routeShortName: string;
   stopName: string;
   minutes: number[];
-  /** When true, prefixes the body with "approximately" (background countdown). */
-  approximate?: boolean;
 }): Promise<boolean> {
   const granted = await requestNotificationPermissions();
   if (!granted) return false;
@@ -168,13 +154,13 @@ export async function updateTrackingNotification(params: {
   await ensureChannel();
   await ensureTrackingCategory();
 
-  const { routeShortName, stopName, minutes, approximate } = params;
+  const { routeShortName, stopName, minutes } = params;
   await ensureTrackingChannel();
   await Notifications.scheduleNotificationAsync({
     identifier: TRACKING_NOTIFICATION_ID,
     content: {
       title: i18n.t('trackingTitle', { line: routeShortName, stop: stopName }),
-      body: formatTrackingBody(minutes, approximate),
+      body: formatTrackingBody(minutes),
       sticky: true, // Android: cannot be dismissed by swipe (isOngoing)
       autoDismiss: false,
       sound: false,
