@@ -206,8 +206,12 @@ export function useBusTracking() {
   const appStateRef = useRef(AppState.currentState);
   const isTrackingRef = useRef(isTracking);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  // Timestamp of the last in-place refresh of the persistent notification.
+  // Timestamp of the last in-place refresh of the persistent notification
+  // (countdown or error). Throttled to once per minute.
   const lastTrackingUpdateRef = useRef(0);
+  // Timestamp of the last "updating" banner shown. Throttled to once per 30s
+  // so background polls don't spam the tray while still refreshing.
+  const lastUpdatingRef = useRef(0);
 
   // Keep the ref in sync with state; polling checks the ref so stale closures
   // (interval callbacks, AppState handlers) always see the latest value.
@@ -258,8 +262,8 @@ export function useBusTracking() {
     // once per UPDATING_INTERVAL_MS so background polls don't spam the tray.
     const firstPair = enabled[0];
     const now = Date.now();
-    if (firstPair && isTrackingUpdateDue(lastTrackingUpdateRef.current, now, UPDATING_INTERVAL_MS)) {
-      lastTrackingUpdateRef.current = now;
+    if (firstPair && isTrackingUpdateDue(lastUpdatingRef.current, now, UPDATING_INTERVAL_MS)) {
+      lastUpdatingRef.current = now;
       void updateTrackingNotification({
         routeShortName: firstPair.routeShortName,
         stopName: firstPair.stopName,
