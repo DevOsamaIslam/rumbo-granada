@@ -5,6 +5,7 @@
 // the site expects, caches the last good response in MMKV, and retries transient
 // failures with a short backoff.
 import { CONFIG } from '@/constants/config';
+import { AppState } from 'react-native';
 import type { Arrival, LiveApiStop, StopSearchResult } from '@/types/api';
 import {
   isStopNotFoundError,
@@ -13,12 +14,23 @@ import {
 } from '@/utils/liveApi';
 
 import { getSafeMMKV, type KeyValueStorage } from './mmkv';
-import { getWebViewFetcher, reloadWebView } from './webviewBridge';
+import {
+  getWebViewFetcher,
+  reloadWebView,
+  getWebViewCookies,
+  clearWebViewCookies,
+} from './webviewBridge';
 
 const CACHE_ID = 'api-cache';
+const INCAPSULA_COOKIE_ID = 'api-incapsula-cookies';
+const INCAPSULA_COOKIE_KEY = 'rober-incapsula-cookies';
 
 function getCache(): KeyValueStorage {
   return getSafeMMKV({ id: CACHE_ID });
+}
+
+function getIncapsulaCookieCache(): KeyValueStorage {
+  return getSafeMMKV({ id: INCAPSULA_COOKIE_ID });
 }
 
 const BASE_URL = 'https://www.transportesrober.com/flotamovimiento';
@@ -86,6 +98,7 @@ export interface LiveApiClientOptions {
 
 export class LiveApiClient {
   private sessionCookie: string | null = null;
+  private incapsulaCookies: string | null = null;
   private cookieExpiry: number = 0;
   private readonly retryDelayMs: number;
   private readonly maxRetries: number;
@@ -98,6 +111,9 @@ export class LiveApiClient {
 
   constructor(options: LiveApiClientOptions = {}) {
     this.sessionCookie = getCache().getString(SESSION_COOKIE_KEY) ?? null;
+    this.incapsulaCookies =
+      getIncapsulaCookieCache().getString(INCAPSULA_COOKIE_KEY) ?? null;
+    if (this.incapsulaCookies === '') this.incapsulaCookies = null;
     this.retryDelayMs = options.retryDelayMs ?? 500;
     this.maxRetries = options.maxRetries ?? MAX_RETRIES;
     this.timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
@@ -233,6 +249,15 @@ export class LiveApiClient {
           this.nativeFetchHealthy = true;
           return html;
         }
+        // Blocked by the WAF: stored Incapsula cookies are stale. Clear them so
+        // the next WebView solve re-mints fresh cookies.
+        this.incapsulaCookies = null;
+        clearWebViewCookies();
+        try {
+          getIncapsulaCookieCache().remove(INCAPSULA_COOKIE_KEY);
+        } catch {
+          // Best-effort.
+        }
         // Blocked by the WAF → fall back for now, retry native later.
         this.markNativeUnhealthy(now);
       } catch (error) {
@@ -247,8 +272,19 @@ export class LiveApiClient {
       }
     }
 
-    if (webviewPostForm) {
+    if (webviewPostForm && AppState.currentState === 'active') {
       const html = await webviewPostForm(url, fields);
+      // Persist any Incapsula session cookies the WebView solved during this
+      // request so native fetch can reuse them (e.g. in background tracking).
+      const cookies = getWebViewCookies();
+      if (cookies) {
+        this.incapsulaCookies = cookies;
+        try {
+          getIncapsulaCookieCache().set(INCAPSULA_COOKIE_KEY, cookies);
+        } catch {
+          // Best-effort persistence.
+        }
+      }
       if (html && !looksBlocked(html)) {
         return html;
       }
@@ -288,13 +324,16 @@ export class LiveApiClient {
     for (let attempt = 0; attempt <= this.maxRetries; attempt += 1) {
       try {
         const body = new URLSearchParams(fields).toString();
+        const cookieParts: string[] = [];
+        if (this.sessionCookie) cookieParts.push(this.sessionCookie);
+        if (this.incapsulaCookies) cookieParts.push(this.incapsulaCookies);
         const response = await this.fetchWithTimeout(url, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
             Accept: 'text/html,application/xhtml+xml',
             Referer: `${BASE_URL}/paradas.htm`,
-            ...(this.sessionCookie ? { Cookie: this.sessionCookie } : {}),
+            ...(cookieParts.length > 0 ? { Cookie: cookieParts.join('; ') } : {}),
           },
           body,
         });

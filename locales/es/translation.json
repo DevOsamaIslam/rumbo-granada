@@ -115,6 +115,8 @@
   "arrivalsIn": "Llegan en {{list}} minutos.",
   "trackingTitle": "L\u00ednea {{line}} \u2192 {{stop}}",
   "and": "y",
+  "trackingUpdating": "Actualizando…",
+  "trackingError": "Error: {{message}}",
   "stopNotFound": "Parada no encontrada",
   "loadingStop": "Cargando parada",
   "noStopCodeMessage": "Esta parada no tiene c\u00f3digo para consultar llegadas en tiempo real.",

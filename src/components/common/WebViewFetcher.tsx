@@ -18,6 +18,7 @@ import { WebView } from 'react-native-webview';
 import {
   registerWebViewFetcher,
   registerWebViewReloader,
+  setWebViewCookies,
 } from '@/services/webviewBridge';
 import { createWebViewQueue } from '@/services/webviewQueue';
 
@@ -72,7 +73,12 @@ export function WebViewFetcher() {
 
   useEffect(() => {
     if (Platform.OS === 'web') return;
-    const queue = createWebViewQueue(inject, { reload: rawReload });
+    const queue = createWebViewQueue(inject, {
+      reload: rawReload,
+      onCookies: (cookies) => {
+        setWebViewCookies(cookies);
+      },
+    });
     queueRef.current = queue;
     registerWebViewFetcher(queue.postForm);
     registerWebViewReloader(requestReload);

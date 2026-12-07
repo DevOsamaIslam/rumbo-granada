@@ -115,6 +115,8 @@
   "arrivalsIn": "Arrive in {{list}} minutes.",
   "trackingTitle": "Line {{line}} \u2192 {{stop}}",
   "and": "and",
+  "trackingUpdating": "Updating…",
+  "trackingError": "Error: {{message}}",
   "stopNotFound": "Stop not found",
   "loadingStop": "Loading stop",
   "noStopCodeMessage": "This stop has no code for querying real-time arrivals.",

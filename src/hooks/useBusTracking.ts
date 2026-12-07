@@ -1,9 +1,9 @@
 // Bus Tracking Hook
 //
 // Polls the live API for the arrivals of every enabled tracked pair and
-// schedules a local notification when a bus is about to arrive. Polling is
-// suspended while the app is in the background so the live endpoint and the
-// device radio are not hammered when no one can see the screen.
+// schedules a local notification when a bus is about to arrive. Polling runs
+// both in the foreground and in the background so the tracking notification
+// stays up to date even when the app is not visible.
 import { useCallback, useState, useEffect, useRef } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 import { useTrackingStore } from '@/store/tracking';
@@ -112,6 +112,9 @@ export function shouldClearTrackingNotification(
 
 /** Minimum gap between two in-place updates of the persistent notification. */
 const TRACKING_NOTIFICATION_INTERVAL_MS = CONFIG.TRACKING_NOTIFICATION_INTERVAL_MS;
+
+/** Minimum gap before showing "updating" again while polling in the background. */
+const UPDATING_INTERVAL_MS = 30_000;
 
 /**
  * Whether the persistent tracking notification is due for its periodic
@@ -240,7 +243,7 @@ export function useBusTracking() {
   );
 
   const pollArrivals = useCallback(async () => {
-    if (!isTrackingRef.current || appStateRef.current !== 'active') return;
+    if (!isTrackingRef.current) return;
 
     // Read the pairs from the store, not the closure: the polling interval
     // outlives renders, and a captured trackedPairs snapshot goes stale (the
@@ -251,16 +254,45 @@ export function useBusTracking() {
       .trackedPairs.filter((p) => p.enabled);
     if (enabled.length === 0) return;
 
+    // Show "updating" in the persistent notification while we fetch, but only
+    // once per UPDATING_INTERVAL_MS so background polls don't spam the tray.
+    const firstPair = enabled[0];
+    const now = Date.now();
+    if (firstPair && isTrackingUpdateDue(lastTrackingUpdateRef.current, now, UPDATING_INTERVAL_MS)) {
+      lastTrackingUpdateRef.current = now;
+      void updateTrackingNotification({
+        routeShortName: firstPair.routeShortName,
+        stopName: firstPair.stopName,
+        minutes: [],
+        updating: true,
+      });
+    }
+
     const results = await Promise.all(
       enabled.map((pair) =>
         liveApiClient
           .getStopArrivals(pair.stopCode || pair.stopId)
-          .then((rows) => ({ pair, rows }))
-          .catch(() => ({ pair, rows: [] as Arrival[] })),
+          .then((rows) => ({ pair, rows, error: null as string | null }))
+          .catch((error) => ({
+            pair,
+            rows: [] as Arrival[],
+            error: error instanceof Error ? error.message : String(error),
+          })),
       ),
     );
 
-    results.forEach(({ pair, rows }) => {
+    let hasError = false;
+    let lastError = '';
+    let lastPair = firstPair;
+
+    results.forEach(({ pair, rows, error }) => {
+      lastPair = pair;
+      if (error) {
+        hasError = true;
+        lastError = error || lastError;
+        return;
+      }
+
       const predictions = rows.map((row) => toArrivalPrediction(pair.stopId, row));
       setArrivals((prev) => {
         const next = new Map(prev);
@@ -268,20 +300,30 @@ export function useBusTracking() {
         return next;
       });
 
-      // Refresh the persistent notification at most once per minute; the
-      // same-id re-post updates it silently in the tray.
-      const now = Date.now();
-      if (isTrackingUpdateDue(lastTrackingUpdateRef.current, now)) {
-        lastTrackingUpdateRef.current = now;
-        void updateTrackingNotification({
-          routeShortName: pair.routeShortName,
-          stopName: pair.stopName,
-          minutes: computeTrackingMinutes(rows, pair.routeShortName),
-        });
-      }
-
       predictions.forEach((prediction) => checkArrival(pair, prediction));
     });
+
+    // Refresh the persistent notification at most once per minute.
+    if (isTrackingUpdateDue(lastTrackingUpdateRef.current, now)) {
+      lastTrackingUpdateRef.current = now;
+      if (hasError && lastPair) {
+        void updateTrackingNotification({
+          routeShortName: lastPair.routeShortName,
+          stopName: lastPair.stopName,
+          minutes: [],
+          error: lastError,
+        });
+      } else if (!hasError && lastPair) {
+        // Find the last successful pair's rows to report its minutes.
+        const lastSuccess = results.find(({ pair, error }) => !error && pair.id === lastPair.id);
+        const rows = lastSuccess?.rows ?? [];
+        void updateTrackingNotification({
+          routeShortName: lastPair.routeShortName,
+          stopName: lastPair.stopName,
+          minutes: computeTrackingMinutes(rows, lastPair.routeShortName),
+        });
+      }
+    }
   }, [trackedPairs, checkArrival]);
 
   const ensureInterval = useCallback(() => {
@@ -308,24 +350,14 @@ export function useBusTracking() {
     loadFromStorage();
   }, [loadFromStorage]);
 
-  // Suspend polling while the app is in the background; resume it in the
-  // foreground if tracking is still enabled.
+  // Keep polling running whether the app is in the foreground or background so
+  // the tracking notification stays up to date.
   useEffect(() => {
     const handleChange = (nextState: AppStateStatus) => {
-      const wasForeground = appStateRef.current === 'active';
       appStateRef.current = nextState;
-      if (wasForeground && nextState !== 'active') {
-        // App went to background: stop polling, tracking intent is preserved.
-        if (intervalRef.current !== null) {
-          clearInterval(intervalRef.current);
-          intervalRef.current = null;
-        }
-      } else if (
-        !wasForeground &&
-        nextState === 'active' &&
-        isTrackingRef.current
-      ) {
-        // App came back to foreground: resume polling.
+      // If we just came back to the foreground and tracking is enabled, make
+      // sure the interval is running.
+      if (nextState === 'active' && isTrackingRef.current) {
         ensureIntervalRef.current();
       }
     };
@@ -334,7 +366,7 @@ export function useBusTracking() {
   }, []);
 
   useEffect(() => {
-    if (isTracking && appStateRef.current === 'active') {
+    if (isTracking) {
       void pollArrivalsRef.current();
       ensureIntervalRef.current();
     }

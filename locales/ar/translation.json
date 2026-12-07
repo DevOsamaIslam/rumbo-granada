@@ -127,6 +127,8 @@
   "arrivalsIn": "تصل خلال {{list}} دقيقة.",
   "trackingTitle": "الخط {{line}} ← {{stop}}",
   "and": "و",
+  "trackingUpdating": "جارٍ التحديث…",
+  "trackingError": "خطأ: {{message}}",
   "stopNotFound": "المحطة غير موجودة",
   "loadingStop": "جارٍ تحميل المحطة",
   "noStopCodeMessage": "لا يوجد رمز لهذه المحطة للاستعلام عن الوصول المباشر.",

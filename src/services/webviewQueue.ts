@@ -10,7 +10,7 @@
 // thin wrapper that wires `inject`/`onMessage`/`onLoadEnd` to a WebView ref.
 import type { WebViewPostForm } from './webviewBridge';
 
-const DEFAULT_TIMEOUT_MS = 20_000;
+const DEFAULT_TIMEOUT_MS = 8_000;
 
 const PROBE_SCRIPT =
   "window.ReactNativeWebView.postMessage(JSON.stringify({type:'probe',ready:!!document.querySelector('input[name=\"parada\"]')}));true;";
@@ -28,7 +28,7 @@ function buildFetchScript(request: PendingRequest): string {
   const body = new URLSearchParams(request.fields).toString();
   const payload = JSON.stringify({ id: request.id, url: request.url, body });
   // Runs in the page: same-origin POST with the solved session cookie attached.
-  return `(function(){try{var p=${payload};fetch(p.url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'text/html,application/xhtml+xml'},body:p.body,credentials:'include'}).then(function(r){return r.text();}).then(function(t){window.ReactNativeWebView.postMessage(JSON.stringify({id:p.id,html:t}));}).catch(function(e){window.ReactNativeWebView.postMessage(JSON.stringify({id:p.id,error:String((e&&e.message)||e)}));});}catch(e){window.ReactNativeWebView.postMessage(JSON.stringify({id:${request.id},error:String((e&&e.message)||e)}));}})();true;`;
+  return `(function(){try{var p=${payload};fetch(p.url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'text/html,application/xhtml+xml'},body:p.body,credentials:'include'}).then(function(r){return r.text();}).then(function(t){window.ReactNativeWebView.postMessage(JSON.stringify({id:p.id,html:t,cookies:document.cookie}));}).catch(function(e){window.ReactNativeWebView.postMessage(JSON.stringify({id:p.id,error:String((e&&e.message)||e)}));});}catch(e){window.ReactNativeWebView.postMessage(JSON.stringify({id:${request.id},error:String((e&&e.message)||e)}));}})();true;`;
 }
 
 export interface WebViewQueue {
@@ -60,6 +60,8 @@ export interface WebViewQueueOptions {
   probeScript?: string;
   /** Reloads the WebView's top-level page (overridable for tests). */
   reload?: () => void;
+  /** Called when the page sends back cookies after a successful fetch. */
+  onCookies?: (cookies: string) => void;
 }
 
 export function createWebViewQueue(
@@ -70,6 +72,7 @@ export function createWebViewQueue(
   const buildScript = options.buildFetchScript ?? buildFetchScript;
   const probeScript = options.probeScript ?? PROBE_SCRIPT;
   const reloadPage = options.reload ?? (() => {});
+  const reportCookies = options.onCookies;
 
   let ready = false;
   let lastId = 0;
@@ -104,6 +107,7 @@ export function createWebViewQueue(
       ready?: boolean;
       id?: number;
       html?: string;
+      cookies?: string;
       error?: string;
     };
     try {
@@ -126,6 +130,9 @@ export function createWebViewQueue(
     active = null;
     if (typeof message.html === 'string') {
       current.resolve(message.html);
+      if (typeof message.cookies === 'string' && message.cookies.length > 0) {
+        reportCookies?.(message.cookies);
+      }
     } else {
       current.reject(new Error(message.error || 'WebView request failed'));
     }

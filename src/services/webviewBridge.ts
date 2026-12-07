@@ -26,6 +26,24 @@ export type WebViewPostForm = (
 
 let fetcher: WebViewPostForm | null = null;
 
+/** Cookies captured from a successful WebView POST (Incapsula session cookies). */
+let webViewCookies: string | null = null;
+
+/** Stores cookies captured from a successful WebView POST. */
+export function setWebViewCookies(cookies: string | null): void {
+  webViewCookies = cookies;
+}
+
+/** Returns the cookies captured from the last successful WebView POST. */
+export function getWebViewCookies(): string | null {
+  return webViewCookies;
+}
+
+/** Clears stored WebView cookies (e.g. when they stop working). */
+export function clearWebViewCookies(): void {
+  webViewCookies = null;
+}
+
 /** Registers (or clears, with `null`) the active WebView POST implementation. */
 export function registerWebViewFetcher(fn: WebViewPostForm | null): void {
   fetcher = fn;

@@ -142,11 +142,17 @@ export function formatTrackingBody(minutes: number[]): string {
  *
  * `minutes` is the sorted list of minutes until each bus of the tracked line
  * (0 = arriving now); empty means the line has no upcoming arrivals.
+ *
+ * `updating` shows an "Updating…" body instead of the countdown while the
+ * background tracker is fetching. `error` shows the given error message
+ * instead of the countdown when a fetch failed.
  */
 export async function updateTrackingNotification(params: {
   routeShortName: string;
   stopName: string;
   minutes: number[];
+  updating?: boolean;
+  error?: string;
 }): Promise<boolean> {
   const granted = await requestNotificationPermissions();
   if (!granted) return false;
@@ -154,13 +160,23 @@ export async function updateTrackingNotification(params: {
   await ensureChannel();
   await ensureTrackingCategory();
 
-  const { routeShortName, stopName, minutes } = params;
+  const { routeShortName, stopName, minutes, updating, error } = params;
   await ensureTrackingChannel();
+
+  let body: string;
+  if (error) {
+    body = i18n.t('trackingError', { message: error });
+  } else if (updating) {
+    body = i18n.t('trackingUpdating');
+  } else {
+    body = formatTrackingBody(minutes);
+  }
+
   await Notifications.scheduleNotificationAsync({
     identifier: TRACKING_NOTIFICATION_ID,
     content: {
       title: i18n.t('trackingTitle', { line: routeShortName, stop: stopName }),
-      body: formatTrackingBody(minutes),
+      body,
       sticky: true, // Android: cannot be dismissed by swipe (isOngoing)
       autoDismiss: false,
       sound: false,
