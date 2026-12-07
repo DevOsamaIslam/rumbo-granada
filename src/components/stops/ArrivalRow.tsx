@@ -20,6 +20,10 @@ export interface ArrivalRowProps {
   lineColor?: string;
   /** GTFS `route_text_color`; derived from the background when absent. */
   lineTextColor?: string;
+  /** Background-adjusted minutes for this arrival, or `null` when in foreground. */
+  adjustedMinutes?: number | null;
+  /** When true, prefixes the countdown with "approximately". */
+  approximate?: boolean;
 }
 
 /** Formats the countdown shown on the right of a row. */
@@ -34,21 +38,32 @@ export function formatArrivalMinutes(
   minutes: number,
   t: TFunction,
   language: string = 'es',
+  approximate: boolean = false,
 ): string {
-  if (minutes <= 0) return t('now');
-  if (!isRtlLanguage(language)) return formatCountdown(minutes);
-
-  const n = (value: number) => formatNumber(value, language);
-  if (minutes < 60) return `${n(minutes)} ${t('minutesShort')}`;
-
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  return mins > 0
-    ? `${n(hours)}${t('hourShort')} ${n(mins)}${t('minutesShort')}`
-    : `${n(hours)}${t('hourShort')}`;
+  const base =
+    minutes <= 0
+      ? t('now')
+      : !isRtlLanguage(language)
+        ? formatCountdown(minutes)
+        : (() => {
+            const n = (value: number) => formatNumber(value, language);
+            if (minutes < 60) return `${n(minutes)} ${t('minutesShort')}`;
+            const hours = Math.floor(minutes / 60);
+            const mins = minutes % 60;
+            return mins > 0
+              ? `${n(hours)}${t('hourShort')} ${n(mins)}${t('minutesShort')}`
+              : `${n(hours)}${t('hourShort')}`;
+          })();
+  return approximate ? `${t('approximately')} ${base}` : base;
 }
 
-export function ArrivalRow({ arrival, lineColor, lineTextColor }: ArrivalRowProps) {
+export function ArrivalRow({
+  arrival,
+  lineColor,
+  lineTextColor,
+  adjustedMinutes,
+  approximate,
+}: ArrivalRowProps) {
   const { t } = useTranslation();
   const colors = useAppColors();
   const styles = useThemedStyles(createStyles);
@@ -57,7 +72,8 @@ export function ArrivalRow({ arrival, lineColor, lineTextColor }: ArrivalRowProp
   // code stays readable on light backgrounds.
   const badgeTextColor = getBadgeTextColor(badgeColor, lineTextColor);
 
-  const imminent = arrival.minutes <= IMMINENT_MINUTES;
+  const displayMinutes = adjustedMinutes ?? arrival.minutes;
+  const imminent = displayMinutes <= IMMINENT_MINUTES;
 
   // A single Animated.Value drives the row highlight: it animates 0 → 1 once
   // when the bus becomes "arriving now" (row grows to double height + tint fades
@@ -136,7 +152,7 @@ export function ArrivalRow({ arrival, lineColor, lineTextColor }: ArrivalRowProp
         ]}
       >
         <Text style={[styles.minutes, imminent && styles.minutesImminent]}>
-          {formatArrivalMinutes(arrival.minutes, t, i18n.language)}
+          {formatArrivalMinutes(displayMinutes, t, i18n.language, approximate)}
         </Text>
       </Animated.View>
     </Animated.View>

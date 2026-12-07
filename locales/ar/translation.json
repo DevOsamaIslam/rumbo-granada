@@ -142,6 +142,8 @@
   "noScheduledBuses": "لا توجد حافلات مجدولة",
   "now": "الآن",
   "estimated": "تقديري",
+  "approximately": "تقريباً",
+  "openAppToRefresh": "افتح التطبيق لتحديث القائمة",
   "saveStop": "حفظ المحطة",
   "label": "التسمية",
   "stopLabel": "تسمية المحطة",

@@ -130,6 +130,8 @@
   "noScheduledBuses": "No hay autobuses previstos",
   "now": "Ahora",
   "estimated": "estimada",
+  "approximately": "aproximadamente",
+  "openAppToRefresh": "Abre la aplicación para actualizar la lista",
   "saveStop": "Guardar parada",
   "label": "Etiqueta",
   "stopLabel": "Etiqueta de parada",
