@@ -364,6 +364,61 @@ class GTFSService {
     );
   }
 
+  /**
+   * Returns the stops of `routeId` in a single direction, starting from
+   * `currentStopId` and continuing to the end of that trip.
+   *
+   * `getOrderedStopsForRoute` merges stops from every trip of the route, so a
+   * stop served by buses in both directions ends up listed once in a mixed
+   * order. This method instead picks one trip (one direction) and returns its
+   * stops from the current stop onward, which is what "upcoming stops from
+   * here" means.
+   *
+   * When `tripHeadsign` is provided (e.g. a live arrival's destination), the
+   * trip whose headsign matches it is preferred so the direction matches the
+   * bus the user tapped. Otherwise the first trip serving the current stop is
+   * used, which still yields one consistent direction instead of both.
+   */
+  getOrderedStopsForRouteFromStop(
+    routeId: string,
+    currentStopId: string,
+    tripHeadsign?: string,
+  ): Stop[] {
+    if (!this.data) return [];
+    const data = this.data;
+    const trips = this.getTripsForRoute(routeId);
+    const headsign = tripHeadsign?.toLowerCase();
+
+    let best: {
+      stopTimes: StopTime[];
+      currentIndex: number;
+    } | null = null;
+
+    for (const trip of trips) {
+      const stopTimes = this.getStopTimesForTrip(trip.trip_id);
+      const currentIndex = stopTimes.findIndex(
+        (st) => st.stop_id === currentStopId,
+      );
+      if (currentIndex < 0) continue; // this trip does not serve the current stop
+
+      const matchesHeadsign =
+        headsign && trip.trip_headsign?.toLowerCase() === headsign;
+
+      // Prefer a headsign match; otherwise keep the first trip found.
+      if (!best || matchesHeadsign) {
+        best = { stopTimes, currentIndex };
+        if (matchesHeadsign) break;
+      }
+    }
+
+    if (!best) return [];
+    const { stopTimes, currentIndex } = best;
+    const upcomingStopIds = stopTimes.slice(currentIndex).map((st) => st.stop_id);
+    return upcomingStopIds
+      .map((id) => data.stops.get(id))
+      .filter((stop): stop is Stop => stop !== undefined);
+  }
+
   getTripsForRoute(routeId: string): Trip[] {
     const tripIds = this.data?.tripsByRoute.get(routeId) ?? [];
     return tripIds

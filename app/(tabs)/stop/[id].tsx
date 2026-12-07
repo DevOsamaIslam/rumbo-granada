@@ -2,7 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator } from 'react-native-paper';
-import { ArrivalsList, StopInfoHeader } from '@/components/stops';
+import {
+  ArrivalsList,
+  LineStopsModal,
+  StopInfoHeader,
+} from '@/components/stops';
 import { AddStopLabelModal } from '@/components/favorites';
 import { useFavorites } from '@/hooks/useFavorites';
 import { useStopArrivals } from '@/hooks/useStopArrivals';
@@ -26,6 +30,11 @@ export default function StopDetailScreen() {
   const [isLoadingStop, setIsLoadingStop] = useState(true);
   const [tab, setTab] = useState<StopTab>('arrivals');
   const [labelModalVisible, setLabelModalVisible] = useState(false);
+  const [lineStopsModalVisible, setLineStopsModalVisible] = useState(false);
+  const [modalRoute, setModalRoute] = useState<Route | null>(null);
+  const [modalTripHeadsign, setModalTripHeadsign] = useState<string | undefined>(
+    undefined,
+  );
 
   const {
     favoriteStops,
@@ -141,6 +150,15 @@ export default function StopDetailScreen() {
     setLabelModalVisible(false);
   }, [stop, removeFavoriteStop]);
 
+  const handleOpenLineStops = useCallback(
+    (route: Route, tripHeadsign?: string) => {
+      setModalRoute(route);
+      setModalTripHeadsign(tripHeadsign);
+      setLineStopsModalVisible(true);
+    },
+    [setModalRoute, setModalTripHeadsign, setLineStopsModalVisible]
+  );
+
   const handleShowOnMap = useCallback(() => {
     if (!stop) return;
     router.push({
@@ -206,6 +224,12 @@ export default function StopDetailScreen() {
               onRefresh={refresh}
               lineColorFor={(lineCode) => routeColors.get(lineCode)}
               lineTextColorFor={(lineCode) => routeTextColors.get(lineCode)}
+              onPressLine={(arrival) => {
+                const route = routes.find(
+                  (r) => String(r.route_short_name) === arrival.lineCode
+                );
+                if (route) handleOpenLineStops(route, arrival.destination);
+              }}
             />
           ) : (
             <View style={styles.centered}>
@@ -214,11 +238,7 @@ export default function StopDetailScreen() {
           )}
         </View>
       ) : (
-        <StopLinesTab
-          routes={routes}
-          stop={stop}
-          onPress={(route) => router.push(`/line/${route.route_id}`)}
-        />
+        <StopLinesTab routes={routes} stop={stop} onPress={handleOpenLineStops} />
       )}
 
       <AddStopLabelModal
@@ -228,6 +248,17 @@ export default function StopDetailScreen() {
         onCancel={() => setLabelModalVisible(false)}
         onConfirm={handleConfirmLabel}
         onRemove={favoriteStop ? handleRemoveFavorite : undefined}
+      />
+
+      <LineStopsModal
+        visible={lineStopsModalVisible}
+        route={modalRoute}
+        currentStopId={stop.stop_id}
+        tripHeadsign={modalTripHeadsign}
+        onClose={() => setLineStopsModalVisible(false)}
+        onPressStop={(stopToShow) =>
+          router.push(`/stop/${stopToShow.stop_id}`)
+        }
       />
     </View>
   );

@@ -15,6 +15,8 @@ export interface ArrivalsListProps {
   lineColorFor?: (lineCode: string) => string | undefined;
   /** Text colour lookup for the badge; derived from the background when absent. */
   lineTextColorFor?: (lineCode: string) => string | undefined;
+  /** Tapped when the user presses a line badge: opens that line's stops. */
+  onPressLine?: (arrival: Arrival) => void;
   onRefresh: () => void;
   refreshing?: boolean;
 }
@@ -27,6 +29,7 @@ export function ArrivalsList({
   lineTextColorFor,
   onRefresh,
   refreshing = false,
+  onPressLine,
 }: ArrivalsListProps) {
   const { t } = useTranslation();
   const styles = useThemedStyles(createStyles);
@@ -66,6 +69,7 @@ export function ArrivalsList({
           arrival={item}
           lineColor={lineColorFor?.(item.lineCode)}
           lineTextColor={lineTextColorFor?.(item.lineCode)}
+          onPressLine={() => onPressLine?.(item)}
         />
       )}
       refreshing={refreshing}

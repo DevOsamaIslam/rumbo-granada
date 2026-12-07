@@ -100,6 +100,7 @@
 | 6.5 | Show stop on map action | ✅ | Map centres on the stop via `focusStop` param |
 | 6.6 | Unit tests for live API & stop screen | ✅ | 40 tests: HTML parsers, client, hook, components |
 | 6.7 | Verify: stop detail shows arrivals, favorite works | ✅ | Typecheck, lint, 85 tests, web bundle, live API check |
+| 6.8 | Line stops modal from the parada screen (arrivals & lines tabs) | ✅ | Tapping a line in either tab opens a modal with the line's stops starting from the current stop (marked) |
 
 **Depends on:** 3, 4, 5  
 **Blocks:** 8

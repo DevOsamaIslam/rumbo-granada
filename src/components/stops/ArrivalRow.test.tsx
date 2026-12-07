@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react-native';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react-native';
 import i18n from '@/i18n';
 import { ArrivalRow, formatArrivalMinutes } from './ArrivalRow';
 import type { Arrival } from '@/types/api';
@@ -99,6 +99,19 @@ describe('ArrivalRow', () => {
       screen.getByText('1 min').parent?.props?.style,
     );
     expect(laterPill.backgroundColor).toBeUndefined();
+  });
+
+  it('calls onPressLine when the line badge is pressed', async () => {
+    const onPressLine = vi.fn();
+    await render(<ArrivalRow arrival={makeArrival()} onPressLine={onPressLine} />);
+
+    fireEvent.press(screen.getByLabelText('Abrir línea 33'));
+    expect(onPressLine).toHaveBeenCalled();
+  });
+
+  it('does not expose a line press handler when none is provided', async () => {
+    await render(<ArrivalRow arrival={makeArrival()} />);
+    expect(screen.queryByLabelText('Abrir línea 33')).toBeNull();
   });
 });
 

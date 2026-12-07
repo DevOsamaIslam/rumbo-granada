@@ -1,6 +1,6 @@
 {
   "name": "rumbo-granada",
-  "version": "0.4.4",
+  "version": "0.5.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",

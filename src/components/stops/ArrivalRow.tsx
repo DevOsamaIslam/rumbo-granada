@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAppColors, useThemedStyles } from '@/constants/themes';
 import type { AppColors } from '@/constants/colors';
 import { formatCountdown } from '@/utils/gtfs';
@@ -20,6 +20,8 @@ export interface ArrivalRowProps {
   lineColor?: string;
   /** GTFS `route_text_color`; derived from the background when absent. */
   lineTextColor?: string;
+  /** Tapped when the user presses the line badge: opens that line's stops. */
+  onPressLine?: () => void;
 }
 
 /** Formats the countdown shown on the right of a row. */
@@ -48,7 +50,7 @@ export function formatArrivalMinutes(
     : `${n(hours)}${t('hourShort')}`;
 }
 
-export function ArrivalRow({ arrival, lineColor, lineTextColor }: ArrivalRowProps) {
+export function ArrivalRow({ arrival, lineColor, lineTextColor, onPressLine }: ArrivalRowProps) {
   const { t } = useTranslation();
   const colors = useAppColors();
   const styles = useThemedStyles(createStyles);
@@ -118,11 +120,23 @@ export function ArrivalRow({ arrival, lineColor, lineTextColor }: ArrivalRowProp
         { paddingVertical: rowPadding, backgroundColor: rowBackground },
       ]}
     >
-      <View style={[styles.badge, { backgroundColor: badgeColor }]}>
-        <Text style={[styles.badgeText, { color: badgeTextColor }]}>
-          {arrival.lineCode}
-        </Text>
-      </View>
+      <Pressable
+        style={styles.badge}
+        onPress={onPressLine}
+        accessibilityRole={onPressLine ? 'button' : undefined}
+        accessibilityLabel={
+          onPressLine
+            ? t('openLine', { ns: 'translation', line: arrival.lineCode })
+            : undefined
+        }
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      >
+        <View style={[styles.badge, { backgroundColor: badgeColor }]}>
+          <Text style={[styles.badgeText, { color: badgeTextColor }]}>
+            {arrival.lineCode}
+          </Text>
+        </View>
+      </Pressable>
       <View style={styles.info}>
         <Text style={styles.destination} numberOfLines={2}>
           {arrival.destination}

@@ -38,9 +38,9 @@ const mockStops = [
 ];
 
 const mockTrips = [
-  { trip_id: 'trip1', route_id: 'route1', service_id: 'service1', shape_id: 'shape1', direction_id: 0 },
-  { trip_id: 'trip2', route_id: 'route1', service_id: 'service1', shape_id: 'shape1', direction_id: 1 },
-  { trip_id: 'trip3', route_id: 'route2', service_id: 'service1', shape_id: 'shape2', direction_id: 0 },
+  { trip_id: 'trip1', route_id: 'route1', service_id: 'service1', shape_id: 'shape1', direction_id: 0, trip_headsign: 'Caleta' },
+  { trip_id: 'trip2', route_id: 'route1', service_id: 'service1', shape_id: 'shape1', direction_id: 1, trip_headsign: 'Centro' },
+  { trip_id: 'trip3', route_id: 'route2', service_id: 'service1', shape_id: 'shape2', direction_id: 0, trip_headsign: 'Alhambra' },
 ];
 
 const mockStopTimes = [
@@ -165,6 +165,41 @@ describe('GTFSService', () => {
     expect(stopTimes).toHaveLength(2);
     expect(stopTimes[0].stop_sequence).toBe(0);
     expect(stopTimes[1].stop_sequence).toBe(1);
+  });
+
+  it('getOrderedStopsForRouteFromStop returns one direction starting from the current stop', async () => {
+    await service.load();
+    // trip1: stop1 -> stop2 (headsign Caleta). From stop1: [stop1, stop2].
+    const stops = service.getOrderedStopsForRouteFromStop('route1', 'stop1');
+    expect(stops.map((s) => s.stop_id)).toEqual(['stop1', 'stop2']);
+  });
+
+  it('getOrderedStopsForRouteFromStop respects the trip headsign (direction)', async () => {
+    await service.load();
+    // Without headsign the first trip serving the stop wins (trip1 -> stop1, stop2).
+    const without = service.getOrderedStopsForRouteFromStop('route1', 'stop1');
+    expect(without.map((s) => s.stop_id)).toEqual(['stop1', 'stop2']);
+
+    // With headsign 'Centro' (trip2: only stop1) the direction changes to [stop1].
+    const withHeadsign = service.getOrderedStopsForRouteFromStop(
+      'route1',
+      'stop1',
+      'Centro',
+    );
+    expect(withHeadsign.map((s) => s.stop_id)).toEqual(['stop1']);
+  });
+
+  it('getOrderedStopsForRouteFromStop slices from the current stop, not before it', async () => {
+    await service.load();
+    // trip1: stop1(seq0) -> stop2(seq1). From stop2: [stop2] only.
+    const stops = service.getOrderedStopsForRouteFromStop('route1', 'stop2');
+    expect(stops.map((s) => s.stop_id)).toEqual(['stop2']);
+  });
+
+  it('getOrderedStopsForRouteFromStop returns empty when the stop is not on the route', async () => {
+    await service.load();
+    const stops = service.getOrderedStopsForRouteFromStop('route1', 'stop99');
+    expect(stops).toEqual([]);
   });
 
   it('should get stop by ID', async () => {

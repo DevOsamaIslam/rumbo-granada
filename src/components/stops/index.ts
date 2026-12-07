@@ -7,3 +7,5 @@ export { StopInfoHeader } from './StopInfoHeader';
 export type { StopInfoHeaderProps } from './StopInfoHeader';
 export { StopItem, getStopBadgeLabel } from './StopItem';
 export { StopList } from './StopList';
+export { LineStopsModal } from './LineStopsModal';
+export type { LineStopsModalProps } from './LineStopsModal';
