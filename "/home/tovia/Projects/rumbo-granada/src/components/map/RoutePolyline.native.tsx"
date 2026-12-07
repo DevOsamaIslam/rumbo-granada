@@ -1,0 +1,7 @@
+        paint={{
+          // Cast to string satisfies the TS type; at runtime the native bridge
+          // reads this via getInt(), so it must be an ARGB int (see lineColor).
+          "line-color": lineColor as unknown as string,
+          "line-width": 3,
+          "line-opacity": lineOpacity,
+        }}

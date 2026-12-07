@@ -451,16 +451,6 @@ export function MapViewComponent({
     }
   }, [selectedLineId, loadStopsForRoute, focusStopId]);
 
-  // Route lines that serve at least one of the displayed stops.
-  const routesServingStops = useMemo(() => {
-    const routeIds = new Set<string>();
-    for (const stop of stopsToShow) {
-      for (const route of gtfsService.getRoutesForStop(stop.stop_id)) {
-        routeIds.add(route.route_id);
-      }
-    }
-    return routes.filter((route) => routeIds.has(route.route_id));
-  }, [stopsToShow, routes]);
   const [followMode, setFollowMode] = useState(followUserLocation || autoFollowUser);
   // Sync follow mode with the "auto-follow my location" settings toggle while
   // the map is open. Skipped on mount so an explicit `followUserLocation` prop
@@ -622,20 +612,10 @@ export function MapViewComponent({
           }
         />
         {showUserLocation && permission === 'granted' && <UserLocation />}
-        {/* When a specific line is selected, show only its shape. */}
+        {/* When a specific line is selected, show its shape (both directions) with direction arrows. */}
         {!focusStopId && selectedLineId && (
           <RoutePolyline lineId={selectedLineId} routes={routes} zoomLevel={region.zoomLevel} />
         )}
-        {/* Otherwise, when no line is selected and no single stop is focused, draw lines serving each stop when zoomed in sufficiently. */}
-        {!focusStopId && !selectedLineId &&
-          routesServingStops.map((route) => (
-            <RoutePolyline
-              key={route.route_id}
-              lineId={route.route_id}
-              routes={routes}
-              zoomLevel={region.zoomLevel}
-            />
-          ))}
         {stopsToShow.map((stop) => {
           const routesForStop = gtfsService.getRoutesForStop(stop.stop_id);
           if (routesForStop.length === 0) return null;

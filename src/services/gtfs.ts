@@ -439,6 +439,11 @@ class GTFSService {
     return shapeId ? this.data?.shapes.get(shapeId) ?? [] : [];
   }
 
+  /** Look up shape points by `shape_id` (used to draw one polyline per direction). */
+  getShape(shapeId: string): Shape[] {
+    return this.data?.shapes.get(shapeId) ?? [];
+  }
+
   getRoutesForStop(stopId: string): Route[] {
     const routeIds = this.data?.routesByStop.get(stopId) ?? [];
     return routeIds

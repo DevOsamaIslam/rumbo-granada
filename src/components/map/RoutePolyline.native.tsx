@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React from "react";
 import { GeoJSONSource, Layer } from "@maplibre/maplibre-react-native";
 import { Route } from "@/types/gtfs";
 import { gtfsService } from "@/services/gtfs";
@@ -12,54 +12,77 @@ interface RoutePolylineProps {
 
 export function RoutePolyline({ lineId, routes, zoomLevel = 14 }: RoutePolylineProps) {
   const route = routes.find((r) => r.route_id === lineId);
-  const geojson = useMemo(() => {
-    if (!route?.shape_id) return null;
-    const shapes = gtfsService.getShapeForRoute(lineId);
-    if (shapes.length === 0) return null;
-    const coordinates = shapes.map((shape) => [
-      shape.shape_pt_lon,
-      shape.shape_pt_lat,
-    ]);
-    return {
-      type: "FeatureCollection",
-      features: [
-        {
-          type: "Feature",
-          properties: {},
-          geometry: {
-            type: "LineString",
-            coordinates,
-          },
-        },
-      ],
-    } as GeoJSON.FeatureCollection;
-  }, [route, lineId]);
+  if (!route) return null;
 
-  if (!geojson) return null;
+  // Group trips by direction_id so both directions get their own polyline.
+  const trips = gtfsService.getTripsForRoute(lineId);
+  const tripsByDirection = new Map<number | null, typeof trips>();
+  for (const trip of trips) {
+    const dir = trip.direction_id ?? null;
+    const arr = tripsByDirection.get(dir) ?? [];
+    arr.push(trip);
+    tripsByDirection.set(dir, arr);
+  }
 
   const routeColor = route?.route_color || "#6200EE";
-  // Fade the line in once the user is zoomed in sufficiently, so the map
-  // isn't cluttered with route shapes at low zoom levels.
+  // MapLibre's native Android bridge reads line-color via getInt(), so it must
+  // be an ARGB int, not a CSS color string.
+  const lineColor =
+    typeof routeColor === "string" &&
+    /^[0-9A-Fa-f]+$/.test(routeColor.replace("#", ""))
+      ? parseInt(routeColor.replace("#", ""), 16) | 0xff000000
+      : 0xff6200ee;
   const lineOpacity = zoomLevel >= 15 ? 0.8 : 0;
-  // Source and layer ids must be unique per line so several route polylines
-  // can be drawn at once (e.g. every line serving a stop when zoomed in).
-  const sourceId = `route-line-${lineId}`;
-  const layerId = `route-line-layer-${lineId}`;
 
   return (
-    <GeoJSONSource id={sourceId} data={geojson}>
-      <Layer
-        id={layerId}
-        type="line"
-        source={sourceId}
-        paint={{
-          "line-color": routeColor,
-          "line-width": 3,
-          "line-opacity": lineOpacity,
-        }}
-        layout={{ "line-join": "round", "line-cap": "round" }}
-      />
-    </GeoJSONSource>
+    <>
+      {Array.from(tripsByDirection.entries()).map(([directionId, dirTrips]) => {
+        const shapeId = dirTrips[0]?.shape_id;
+        if (!shapeId) return null;
+        const shapes = gtfsService.getShape(shapeId);
+        if (shapes.length === 0) return null;
+
+        const coordinates = shapes.map((s) => [s.shape_pt_lon, s.shape_pt_lat]);
+        const dirKey = directionId ?? "null";
+        const sourceId = `route-line-${lineId}-dir-${dirKey}`;
+        const layerId = `route-line-layer-${lineId}-dir-${dirKey}`;
+
+        return (
+          <React.Fragment key={dirKey}>
+            <GeoJSONSource
+              id={sourceId}
+              data={{
+                type: "FeatureCollection",
+                features: [
+                  {
+                    type: "Feature",
+                    properties: {},
+                    geometry: {
+                      type: "LineString",
+                      coordinates,
+                    },
+                  },
+                ],
+              }}
+            >
+              <Layer
+                id={layerId}
+                type="line"
+                source={sourceId}
+                paint={{
+                  // Cast to string satisfies the TS type; at runtime the native
+                  // bridge reads this via getInt(), so it must be an ARGB int.
+                  "line-color": lineColor as unknown as string,
+                  "line-width": 3,
+                  "line-opacity": lineOpacity,
+                }}
+                layout={{ "line-join": "round", "line-cap": "round" }}
+              />
+            </GeoJSONSource>
+          </React.Fragment>
+        );
+      })}
+    </>
   );
 }
 
